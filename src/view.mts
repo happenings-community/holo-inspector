@@ -130,17 +130,19 @@ export type Cluster = {
 export type ClusterLayout = { positions: Map<string, Point>; clusters: Cluster[] };
 
 /**
- * Sizes in model pixels. A cell is wider than a node's longest label (the
- * page ellipsises labels at 110px), so no two labels can touch.
+ * Sizes in model pixels, which are screen pixels at zoom 1. A cell is wider than a node's longest
+ * label line (the page wraps labels at `LABEL.width`), so no two labels can touch.
  */
 export const LAYOUT = {
-  cellWidth: 150,
-  cellHeight: 58,
+  cellWidth: 118,
+  cellHeight: 64,
+  /** Where a record's centre sits in its cell, from the top: the label hangs below it, so the cell holds the node and two lines. */
+  nodeOffset: 13,
   /** Space inside a frame, and the band at its top that carries the type's name. */
-  padding: 14,
-  header: 18,
+  padding: 10,
+  header: 24,
   /** Space between two frames. */
-  gap: 48,
+  gap: 24,
   /** Width over height the blocks are packed towards: the graph pane's usual shape. */
   aspect: 1.6
 };
@@ -185,34 +187,42 @@ export function typeOrder(graph: Graph): string[] {
  * of its block), the blocks packed into rows. Nodes never overlap, types never
  * mix, and the same graph always gets the same positions, so a refresh that
  * changes nothing moves nothing.
+ *
+ * Given the `pane` it will be shown in (px), the packing is the one that fits it
+ * at the largest zoom: every block shape and every row width the blocks allow is
+ * tried, so a short, wide pane gets a short, wide picture and the labels stay
+ * large at Fit. Without a pane, the packing nearest the `aspect` ratio.
  */
-export function clusteredLayout(graph: Graph, opts: Partial<typeof LAYOUT> = {}): ClusterLayout {
-  const o = { ...LAYOUT, ...opts };
+export function clusteredLayout(graph: Graph, opts: Partial<typeof LAYOUT> & { pane?: { width: number; height: number } } = {}): ClusterLayout {
+  const { pane, ...rest } = opts;
+  const o = { ...LAYOUT, ...rest };
   const byType = new Map<string, ViewNode[]>();
   for (const n of graph.nodes) byType.set(n.entryType, [...(byType.get(n.entryType) ?? []), n]);
   const created = (n: ViewNode) => (typeof n.createdAt === 'string' ? n.createdAt : '');
-  const blocks = typeOrder(graph).map((t) => {
-    const nodes = byType.get(t)!.sort((a, b) => created(a).localeCompare(created(b)) || a.id.localeCompare(b.id));
-    // Roughly square on screen: columns times cell width close to rows times cell height.
-    const cols = Math.max(1, Math.min(nodes.length, Math.ceil(Math.sqrt((nodes.length * o.cellHeight) / o.cellWidth))));
-    const rows = Math.ceil(nodes.length / cols);
-    const framed = nodes.length > 1;
-    const inner = framed ? o.padding : 0;
-    return {
-      entryType: t,
-      nodes,
-      cols,
-      framed,
-      inner,
-      top: framed ? o.header + o.padding : 0,
-      width: cols * o.cellWidth + 2 * inner,
-      height: rows * o.cellHeight + (framed ? o.header + 2 * o.padding : 0)
-    };
-  });
-  // Pack the blocks into rows at each width the blocks themselves allow (the first one, two, three...
-  // side by side), and keep the packing whose overall shape is closest to the pane's aspect.
-  type Packed = { at: Point[]; width: number; height: number };
-  const pack = (rowWidth: number): Packed => {
+  const order = typeOrder(graph);
+  for (const t of order) byType.get(t)!.sort((a, b) => created(a).localeCompare(created(b)) || a.id.localeCompare(b.id));
+  // A block's columns: roughly square on screen (bias 1), or wider (bias above 1).
+  const shape = (bias: number) =>
+    order.map((t) => {
+      const nodes = byType.get(t)!;
+      const cols = Math.max(1, Math.min(nodes.length, Math.ceil(Math.sqrt((nodes.length * o.cellHeight * bias) / o.cellWidth))));
+      const rows = Math.ceil(nodes.length / cols);
+      const framed = nodes.length > 1;
+      const inner = framed ? o.padding : 0;
+      return {
+        entryType: t,
+        nodes,
+        cols,
+        framed,
+        inner,
+        top: framed ? o.header + o.padding : 0,
+        width: cols * o.cellWidth + 2 * inner,
+        height: rows * o.cellHeight + (framed ? o.header + 2 * o.padding : 0)
+      };
+    });
+  type Block = ReturnType<typeof shape>[number];
+  type Packed = { blocks: Block[]; at: Point[]; width: number; height: number };
+  const pack = (blocks: Block[], rowWidth: number): Packed => {
     const at: Point[] = [];
     let x = 0;
     let y = 0;
@@ -229,23 +239,88 @@ export function clusteredLayout(graph: Graph, opts: Partial<typeof LAYOUT> = {})
       x += b.width + o.gap;
       rowHeight = Math.max(rowHeight, b.height);
     }
-    return { at, width, height: y + rowHeight };
+    return { blocks, at, width, height: y + rowHeight };
   };
-  const misfit = (p: Packed) => (p.height > 0 ? Math.abs(Math.log(p.width / p.height / o.aspect)) : 0);
-  let best = pack(0);
-  for (let k = 1, w = 0; k <= blocks.length; k++) {
-    w += (k > 1 ? o.gap : 0) + blocks[k - 1].width;
-    const p = pack(w);
-    if (misfit(p) < misfit(best) - 1e-9) best = p;
+  // Skyline packing: each block, in order, goes to the lowest place within `limit` wide where it fits,
+  // so a short block fills the gap beside a tall one instead of leaving it empty.
+  const skyline = (blocks: Block[], limit: number): Packed => {
+    const step = o.cellWidth / 4;
+    const slots = Math.max(1, Math.ceil(limit / step));
+    const top = new Array<number>(slots).fill(0);
+    const at: Point[] = [];
+    let width = 0;
+    let height = 0;
+    for (const b of blocks) {
+      const span = Math.min(slots, Math.ceil((b.width + o.gap) / step));
+      let bestX = 0;
+      let bestY = Infinity;
+      for (let x = 0; x + span <= slots || x === 0; x++) {
+        let y = 0;
+        for (let k = x; k < Math.min(slots, x + span); k++) y = Math.max(y, top[k]);
+        if (y < bestY - 1e-9) {
+          bestY = y;
+          bestX = x;
+        }
+        if (x + span >= slots) break;
+      }
+      for (let k = bestX; k < Math.min(slots, bestX + span); k++) top[k] = bestY + b.height + o.gap;
+      at.push({ x: bestX * step, y: bestY });
+      width = Math.max(width, bestX * step + b.width);
+      height = Math.max(height, bestY + b.height);
+    }
+    return { blocks, at, width, height };
+  };
+  // The row widths worth trying: those of every run of consecutive blocks side by side, and none (a column).
+  const widths = (blocks: Block[]) => {
+    const set = new Set<number>([0]);
+    for (let i = 0; i < blocks.length; i++) {
+      let w = 0;
+      for (let j = i; j < blocks.length; j++) {
+        w += (j > i ? o.gap : 0) + blocks[j].width;
+        set.add(w);
+      }
+    }
+    return [...set].sort((a, b) => a - b);
+  };
+  let best: Packed;
+  if (pane && pane.width > 0 && pane.height > 0) {
+    const roomW = Math.max(1, pane.width - 2 * VIEW.padding);
+    const roomH = Math.max(1, pane.height - 2 * VIEW.padding);
+    // The zoom Fit would pick, and how much of the pane that leaves used.
+    const zoomOf = (p: Packed) => Math.min(roomW / Math.max(1, p.width), roomH / Math.max(1, p.height), VIEW.fitCeiling);
+    const fillOf = (p: Packed) => Math.max((p.width * zoomOf(p)) / roomW, (p.height * zoomOf(p)) / roomH);
+    best = pack(shape(1), 0);
+    for (const bias of [1, 1.6, 2.5]) {
+      const blocks = shape(bias);
+      for (const w of widths(blocks)) {
+        for (const p of [pack(blocks, w), ...(w > 0 ? [skyline(blocks, w)] : [])]) {
+          const dz = zoomOf(p) - zoomOf(best);
+          // Equal zoom (a small graph stopped by the ceiling): the packing that fills more of the pane's longer side, then the smaller.
+          const df = fillOf(p) - fillOf(best);
+          if (dz > 1e-9 || (Math.abs(dz) <= 1e-9 && (df > 1e-9 || (Math.abs(df) <= 1e-9 && p.width * p.height < best.width * best.height - 1e-9)))) best = p;
+        }
+      }
+    }
+  } else {
+    // Pack the blocks into rows at each width the blocks themselves allow (the first one, two, three...
+    // side by side), and keep the packing whose overall shape is closest to the pane's aspect.
+    const blocks = shape(1);
+    const misfit = (p: Packed) => (p.height > 0 ? Math.abs(Math.log(p.width / p.height / o.aspect)) : 0);
+    best = pack(blocks, 0);
+    for (let k = 1, w = 0; k <= blocks.length; k++) {
+      w += (k > 1 ? o.gap : 0) + blocks[k - 1].width;
+      const p = pack(blocks, w);
+      if (misfit(p) < misfit(best) - 1e-9) best = p;
+    }
   }
   const positions = new Map<string, Point>();
   const clusters: Cluster[] = [];
-  blocks.forEach((b, j) => {
+  best.blocks.forEach((b, j) => {
     const { x, y } = best.at[j];
     b.nodes.forEach((n, i) => {
       positions.set(n.id, {
         x: x + b.inner + (i % b.cols) * o.cellWidth + o.cellWidth / 2,
-        y: y + b.top + Math.floor(i / b.cols) * o.cellHeight + o.cellHeight / 2
+        y: y + b.top + Math.floor(i / b.cols) * o.cellHeight + o.nodeOffset
       });
     });
     clusters.push({
@@ -268,7 +343,7 @@ export type Viewport = { zoom: number; pan: Point };
 
 export const VIEW = {
   /** Space kept free around the graph when it is fitted, in screen pixels. */
-  padding: 36,
+  padding: 20,
   /** A fit never zooms past this, so a graph of three records does not fill the pane. */
   fitCeiling: 1.25,
   minZoom: 0.1,
@@ -286,6 +361,9 @@ export function fitView(box: Box, width: number, height: number, opts: Partial<t
   };
 }
 
+/** What a record's label is held to: its width in graph units, and its lines. */
+export const LABEL = { width: LAYOUT.cellWidth - 10, lines: 2, screenPx: 11.5 };
+
 /**
  * The label font, in graph units, that shows at about `screenPx` on screen at `zoom`:
  * it grows as the view zooms out so a fitted graph keeps readable labels, never
@@ -293,9 +371,46 @@ export function fitView(box: Box, width: number, height: number, opts: Partial<t
  * neighbours' labels, one cell apart, cannot touch). Rounded to half a unit.
  */
 export function labelSize(zoom: number, opts: { screenPx?: number; min?: number; max?: number } = {}): number {
-  const { screenPx = 10.5, min = 10, max = 26 } = opts;
+  const { screenPx = LABEL.screenPx, min = 10, max = 18 } = opts;
   const raw = zoom > 0 ? screenPx / zoom : max;
   return Math.round(Math.min(max, Math.max(min, raw)) * 2) / 2;
+}
+
+/**
+ * A label broken into at most `maxLines` lines no wider than `maxWidth`, the last one ended with an
+ * ellipsis when text is left over. `measure` is the width of a string in the label's font.
+ */
+export function wrapLabel(text: string, maxWidth: number, maxLines: number, measure: (s: string) => number): string {
+  const clean = text.trim().replace(/\s+/g, ' ');
+  const fits = (s: string) => measure(s) <= maxWidth;
+  const lines: string[] = [];
+  let rest = clean;
+  while (rest && lines.length < maxLines) {
+    if (fits(rest)) {
+      lines.push(rest);
+      break;
+    }
+    if (lines.length === maxLines - 1) {
+      let t = rest;
+      while (t.length > 1 && !fits(`${t}…`)) t = t.slice(0, -1);
+      lines.push(`${t.trimEnd()}…`);
+      break;
+    }
+    let n = rest.length;
+    while (n > 1 && !fits(rest.slice(0, n))) n--;
+    const space = rest.lastIndexOf(' ', n);
+    if (space <= 0) {
+      // One long word: end it with an ellipsis rather than break it across lines.
+      let t = rest;
+      while (t.length > 1 && !fits(`${t}…`)) t = t.slice(0, -1);
+      lines.push(`${t.trimEnd()}…`);
+      break;
+    }
+    const cut = space;
+    lines.push(rest.slice(0, cut).trimEnd());
+    rest = rest.slice(cut).trimStart();
+  }
+  return lines.join('\n');
 }
 
 /**
