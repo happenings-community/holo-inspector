@@ -25,6 +25,16 @@ cd holo-inspector
 bun install
 ```
 
+### Install with Nix
+
+From the v0.1.0 release on, the repository is a Nix flake and runs without a checkout:
+
+```bash
+nix run github:happenings-community/holo-inspector -- --demo
+```
+
+`nix build github:happenings-community/holo-inspector` puts the command at `result/bin/holo-inspector`, and `nix develop` opens a shell with Node and Bun.
+
 ## Use
 
 ```bash
