@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Test
+        run: bun test
+
+      - name: Build
+        run: bun run build
+
+      - name: Pack and install smoke
+        run: |
+          set -euo pipefail
+          pack_dir="$(mktemp -d)"
+          consumer="$(mktemp -d)"
+          bun pm pack --destination "$pack_dir"
+          cd "$consumer"
+          echo '{"name":"consumer","private":true}' > package.json
+          bun add "$pack_dir"/holo-inspector-*.tgz
+          node node_modules/.bin/holo-inspector --help
+          node node_modules/.bin/holo-inspector --demo --no-open --port 48999 &
+          server=$!
+          sleep 2
+          for path in / /vendor/cytoscape.min.js /inspector-view.js /api/graph; do
+            curl --fail --silent --output /dev/null "http://127.0.0.1:48999$path"
+          done
+          kill "$server"
