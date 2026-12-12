@@ -5,23 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Conductor Inspector</title>
     <style>
-      /* Default palette; an adapter may colour each role (GET /api/config). */
+      /* Default palette; an adapter may colour each role (GET /api/config). Text tokens keep 4.5:1 on --bg and --panel,
+         control borders (--edge) 3:1: tests/legibility.test.ts reads these lines. */
       :root {
-        --bg: #f3f4f8; --panel: #ffffff; --ink: #1c2033; --muted: #556080; --line: #d9dce8;
-        --accent: #4720b7; --accent-soft: #e3def4; --gold: #b8960f; --sky: #0b7fb3;
+        --bg: #f3f4f8; --panel: #ffffff; --ink: #1c2033; --muted: #556080; --faint: #5f6785; --line: #d9dce8; --edge: #7f86a3;
+        --accent: #4720b7; --accent-soft: #e3def4; --on-accent: #ffffff; --gold: #b8960f; --on-gold: #1c2033; --sky: #0b7fb3;
         --ok: #3f7a0b; --warn: #b35f00; --err: #b81616; --ghost: #a0a6bb;
         --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
       }
       @media (prefers-color-scheme: dark) {
         :root:not([data-theme="light"]) {
-          --bg: #141826; --panel: #1d2236; --ink: #e8eaf3; --muted: #a2a9c4; --line: #333a56;
-          --accent: #a993ff; --accent-soft: #2d2459; --gold: #ebc634; --sky: #38bdf8;
+          --bg: #141826; --panel: #1d2236; --ink: #e8eaf3; --muted: #a2a9c4; --faint: #8f97b8; --line: #333a56; --edge: #6b769f;
+          --accent: #a993ff; --accent-soft: #2d2459; --on-accent: #141826; --gold: #ebc634; --on-gold: #141826; --sky: #38bdf8;
           --ok: #9ad94a; --warn: #ffab4d; --err: #f27272; --ghost: #5d6480;
         }
       }
       :root[data-theme="dark"] {
-        --bg: #141826; --panel: #1d2236; --ink: #e8eaf3; --muted: #a2a9c4; --line: #333a56;
-        --accent: #a993ff; --accent-soft: #2d2459; --gold: #ebc634; --sky: #38bdf8;
+        --bg: #141826; --panel: #1d2236; --ink: #e8eaf3; --muted: #a2a9c4; --faint: #8f97b8; --line: #333a56; --edge: #6b769f;
+        --accent: #a993ff; --accent-soft: #2d2459; --on-accent: #141826; --gold: #ebc634; --on-gold: #141826; --sky: #38bdf8;
         --ok: #9ad94a; --warn: #ffab4d; --err: #f27272; --ghost: #5d6480;
       }
       * { box-sizing: border-box; }
@@ -31,13 +32,19 @@
       header h1 { font-size: 15px; margin: 0; color: var(--accent); }
       .meta { color: var(--muted); }
       .spacer { flex: 1; }
-      button, select, input { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; }
+      button, select, input { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; padding: 3px 8px; }
       button { cursor: pointer; }
-      button.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-      main { flex: 1; min-height: 0; display: grid; grid-template-columns: 280px minmax(0, 1fr) 340px; }
-      section { min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+      button:hover { border-color: var(--accent); }
+      button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible, #graph:focus-visible, #topo:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+      input::placeholder { color: var(--muted); opacity: 1; }
+      /* On is a solid fill, never only a tint: an active tab or toggle reads at a glance. A toggle also carries a mark that shows without colour. */
+      button.on { border-color: var(--accent); color: var(--on-accent); background: var(--accent); font-weight: 600; }
+      button.toggle::before { content: '○'; margin-right: 5px; font-weight: 400; }
+      button.toggle.on::before { content: '✓'; font-weight: 700; }
+      main { flex: 1; min-height: 0; display: grid; grid-template-columns: clamp(220px, 19vw, 300px) minmax(0, 1fr) clamp(270px, 25vw, 380px); }
+      section { min-height: 0; min-width: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
       section:last-child { border-right: 0; }
-      h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0; padding: 8px 12px 4px; display: flex; gap: 8px; align-items: baseline; }
+      h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0; padding: 8px 12px 4px; display: flex; gap: 8px; align-items: baseline; }
       h2 .meta { text-transform: none; letter-spacing: 0; font-weight: 400; }
       #net { height: 230px; flex: none; border-bottom: 1px solid var(--line); }
       #netinfo { padding: 4px 12px 8px; color: var(--muted); border-bottom: 1px solid var(--line); }
@@ -45,27 +52,35 @@
       #chain li { display: grid; grid-template-columns: 34px 1fr; gap: 0 6px; padding: 4px 12px; border-left: 3px solid transparent; cursor: pointer; }
       #chain li:hover { background: var(--accent-soft); }
       #chain li.hit { border-left-color: var(--accent); background: var(--accent-soft); }
-      #chain li.dim { color: var(--ghost); cursor: default; }
+      #chain li.dim { color: var(--faint); cursor: default; }
       #chain .seq { font-family: var(--mono); color: var(--muted); text-align: right; }
-      #chain .at { grid-column: 2; color: var(--muted); font-size: 11px; }
+      #chain .at { grid-column: 2; color: var(--muted); font-size: 12px; }
       #chain li.fresh { animation: flash 1.6s ease-out; }
       @keyframes flash { from { background: var(--gold); } to { background: transparent; } }
-      .toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
-      .toolbar input[type="search"] { width: 220px; }
-      #types { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 12px; border-bottom: 1px solid var(--line); }
-      .chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); cursor: pointer; user-select: none; }
+      .toolbar { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+      .toolbar label { display: inline-flex; gap: 4px; align-items: center; color: var(--muted); }
+      .toolbar input[type="search"] { flex: 1 1 160px; min-width: 120px; max-width: 320px; }
+      .toolbar.sub { padding: 4px 12px; gap: 4px 6px; }
+      .toolbar.sub button { padding: 1px 8px; font-size: 12px; }
+      #types { display: flex; flex-wrap: wrap; max-height: 62px; overflow-y: auto; gap: 4px; padding: 5px 12px; border-bottom: 1px solid var(--line); scrollbar-width: thin; }
+      .chip { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--edge); cursor: pointer; user-select: none; }
       .chip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
-      .chip.off { opacity: .4; text-decoration: line-through; }
+      .chip.off { opacity: .55; text-decoration: line-through; }
       #graph { flex: 1; min-height: 0; position: relative; outline: none; }
       #crumbs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px 12px; border-bottom: 1px solid var(--line); font-size: 12px; min-height: 26px; color: var(--muted); }
       #crumbs:empty { display: none; }
-      #tip { position: absolute; z-index: 3; display: none; pointer-events: none; max-width: 360px; padding: 3px 8px; border-radius: 6px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); font-size: 12px; box-shadow: 0 2px 8px rgb(0 0 0 / .25); }
-      #tray { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+      #crumbs .back { padding: 0 8px; margin-right: 4px; font-size: 12px; }
+      #tip { position: absolute; z-index: 3; display: none; pointer-events: none; max-width: 360px; padding: 3px 8px; border-radius: 6px; background: var(--panel); color: var(--ink); border: 1px solid var(--edge); font-size: 12px; box-shadow: 0 2px 8px rgb(0 0 0 / .25); }
+      #tray { display: flex; flex-wrap: wrap; max-height: 62px; overflow-y: auto; gap: 4px; align-items: center; padding: 4px 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); scrollbar-width: thin; }
+      #tray > * { flex: none; }
       #tray:empty { display: none; }
       #tray button { padding: 0 8px; border-radius: 999px; font-size: 11.5px; }
-      #crumbs button { padding: 0 6px; border: 0; background: none; color: var(--accent); text-decoration: underline; }
+      #crumbs button:not(.back) { padding: 0 6px; border: 0; background: none; color: var(--accent); text-decoration: underline; }
       #crumbs button[aria-current] { color: var(--ink); text-decoration: none; font-weight: 600; }
-      #legend { position: absolute; left: 8px; bottom: 8px; z-index: 2; max-width: 300px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; font-size: 11.5px; }
+      /* The view controls sit on the canvas, so the toolbar stays one or two lines and the graph keeps the height. */
+      #gctl { position: absolute; top: 8px; right: 8px; z-index: 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: calc(100% - 16px); padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 1px 6px rgb(0 0 0 / .2); }
+      #gctl button { font-size: 12px; padding: 1px 8px; }
+      #legend { position: absolute; left: 8px; bottom: 8px; z-index: 2; max-width: 300px; max-height: calc(100% - 16px); overflow: auto; background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; padding: 4px 10px; font-size: 12px; }
       #legend summary { cursor: pointer; color: var(--muted); }
       #legend ul { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 3px; }
       #legend li { display: flex; gap: 6px; align-items: center; color: var(--ink); }
@@ -74,21 +89,23 @@
       #empty { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: var(--muted); pointer-events: none; text-align: center; padding: 24px; }
       #detail { flex: 1; overflow: auto; padding: 4px 12px 16px; }
       #detail .none { color: var(--muted); padding-top: 8px; }
+      #detail .clear { float: right; font-size: 12px; padding: 0 8px; }
       dl { display: grid; grid-template-columns: 82px 1fr; gap: 3px 8px; margin: 6px 0 10px; }
       dt { color: var(--muted); }
       dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-      .hash { font-family: var(--mono); font-size: 11.5px; }
+      .hash { font-family: var(--mono); font-size: 12px; }
       .copy { padding: 0 6px; font-size: 11px; margin-left: 4px; }
       .badge { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; border: 1px solid currentColor; }
       .badge[hidden] { display: none; }
       .badge.demo { color: var(--gold); font-weight: 600; letter-spacing: .02em; }
       .badge.private { color: var(--ink); background: var(--accent-soft); }
-      #private.on { border-color: var(--gold); color: var(--ink); }
+      /* Private entries shown is the one state worth a warning colour: gold, with the page's dark ink on it. */
+      #private.on { border-color: var(--gold); background: var(--gold); color: var(--on-gold); }
       .integrated { color: var(--ok); } .limbo { color: var(--warn); } .unseen { color: var(--muted); } .deleted { color: var(--err); }
       h3 { font-size: 12px; margin: 12px 0 4px; color: var(--muted); font-weight: 600; }
       ol.revs { margin: 0; padding-left: 18px; }
       ol.revs li { margin-bottom: 4px; }
-      pre { margin: 0; padding: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font: 11.5px/1.4 var(--mono); overflow: auto; max-height: 42vh; }
+      pre { margin: 0; padding: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font: 12px/1.4 var(--mono); overflow: auto; max-height: 42vh; }
       .k { color: var(--accent); } .s { color: var(--ok); } .n { color: var(--sky); } .h { color: var(--gold); }
       .err { color: var(--err); padding: 8px 16px; }
       a.node-link { color: var(--accent); cursor: pointer; text-decoration: underline; }
@@ -98,20 +115,20 @@
       main.netmode > #netview { display: flex; }
       #topowrap { flex: 1; min-height: 0; position: relative; }
       #topo { position: absolute; inset: 0; outline: none; }
-      .nettip { position: absolute; z-index: 3; display: none; pointer-events: none; max-width: 420px; padding: 6px 10px; border-radius: 6px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); font-size: 13px; line-height: 1.45; white-space: pre-line; box-shadow: 0 2px 10px rgb(0 0 0 / .3); }
-      #netlegend { flex: none; border-top: 1px solid var(--line); background: var(--panel); padding: 6px 14px; font-size: 13px; }
+      .nettip { position: absolute; z-index: 3; display: none; pointer-events: none; max-width: 420px; padding: 6px 10px; border-radius: 6px; background: var(--panel); color: var(--ink); border: 1px solid var(--edge); font-size: 13px; line-height: 1.45; white-space: pre-line; box-shadow: 0 2px 10px rgb(0 0 0 / .3); }
+      #netlegend { flex: none; border-top: 1px solid var(--line); background: var(--panel); padding: 6px 14px; font-size: 13px; max-height: 40vh; overflow: auto; }
       #netlegend summary { cursor: pointer; color: var(--muted); }
       #netlegend ul { list-style: none; margin: 6px 0 2px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 6px 20px; }
       #netlegend li { display: flex; gap: 8px; align-items: flex-start; color: var(--ink); }
       #netlegend li svg { flex: none; margin-top: 1px; }
       #netempty { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: var(--muted); font-size: 14px; pointer-events: none; text-align: center; padding: 24px; }
       .tabs { display: inline-flex; gap: 0; }
-      .tabs button { border-radius: 0; padding: 3px 10px; }
+      .tabs button { border-radius: 0; padding: 3px 12px; }
       #opennet { margin-left: auto; white-space: nowrap; font-size: 11px; padding: 0 8px; text-transform: none; letter-spacing: 0; }
       .tabs button:first-child { border-radius: 6px 0 0 6px; }
       .tabs button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
       .toolbar .back { font-size: 14px; padding: 4px 12px; }
-      .toolbar input[type="search"].find { width: 260px; font-size: 14px; padding: 4px 8px; }
+      .toolbar input[type="search"].find { flex: 0 1 300px; font-size: 14px; padding: 4px 8px; }
     </style>
   </head>
   <body>
@@ -122,7 +139,7 @@
       <span class="meta" id="transport"></span>
       <span class="spacer"></span>
       <span class="tabs" role="tablist" aria-label="View"><button id="tab-records" class="on" role="tab" aria-selected="true" title="The record graph, the source chain and the detail of a record">Records</button><button id="tab-network" role="tab" aria-selected="false" title="Every DHT space as a box, with the cells that join it (N)">Network</button></span>
-      <button id="live" class="on" title="Refresh every 3 seconds, keeping the selection and the layout">Live</button>
+      <button id="live" class="toggle on" aria-pressed="true" title="Refresh every 3 seconds, keeping the selection and the layout">Live</button>
       <button id="refresh">Refresh</button>
       <button id="theme" title="Light or dark">Theme</button>
     </header>
@@ -139,22 +156,27 @@
         <div class="toolbar">
           <label>DNA <select id="role"></select></label>
           <label>Author <select id="author"></select></label>
-          <input type="search" id="search" placeholder="Search a hash or text" />
-          <button id="labels" title="Show every edge label; otherwise only the selected, focused or hovered record's">All edge labels</button>
-          <button id="group" class="on" title="Show each type of more than 6 records as one counted node; click it to open it">Group large types</button>
-          <button id="unlinked" class="on" title="Keep the records nothing links to or from in the strip above the graph, not on it">Hide unlinked</button>
-          <button id="private" aria-pressed="false" title="Private entries are hidden by default: only their type, hash, author and time show. Turn on to read their content (it comes from each author's own source chain). Do not screenshot or share the page with it on.">Show private entries</button>
+          <input type="search" id="search" placeholder="Search a hash or text  ( / )" aria-label="Search the records" />
+        </div>
+        <div class="toolbar sub" role="group" aria-label="Graph options">
+          <button id="labels" class="toggle" aria-pressed="false" title="Show every edge label; otherwise only the selected, focused or hovered record's">Edge labels</button>
+          <button id="group" class="toggle on" aria-pressed="true" title="Show each type of more than 6 records as one counted node; click it to open it">Group large types</button>
+          <button id="unlinked" class="toggle on" aria-pressed="true" title="Keep the records nothing links to or from in the strip above the graph, not on it">Hide unlinked</button>
+          <button id="private" class="toggle" aria-pressed="false" title="Private entries are hidden by default: only their type, hash, author and time show. Turn on to read their content (it comes from each author's own source chain). Do not screenshot or share the page with it on.">Show private entries</button>
           <span class="spacer"></span>
-          <button id="fit" title="Fit the graph to the view (F); turns Auto-fit back on">Fit</button>
-          <button id="autofit" class="on" aria-pressed="true" title="Refit after every layout, refresh that adds or removes records, group opened or closed, and resize. Panning or zooming by hand turns it off; F turns it on again.">Auto-fit</button>
-          <button id="zoomsel" title="Zoom to the selected record (Z)">Zoom to selection</button>
-          <button id="relayout">Re-layout</button>
           <span class="meta" id="counts"></span>
         </div>
         <div id="types" title="Colours by entry type. Click a type to take it off the graph."></div>
         <div id="tray" aria-label="Records nothing links to or from"></div>
         <nav id="crumbs" aria-label="Focus"></nav>
-        <div id="graph">
+        <div id="graph" tabindex="-1">
+          <div id="gctl" role="group" aria-label="View">
+            <button id="fit" title="Fit the graph to the view (F); turns Auto-fit back on">Fit</button>
+            <button id="autofit" class="toggle on" aria-pressed="true" title="Refit after every layout, refresh that adds or removes records, group opened or closed, and resize. Panning or zooming by hand turns it off; F turns it on again.">Auto-fit</button>
+            <button id="zoomsel" title="Zoom to the selected record (Z)">Zoom to selection</button>
+            <button id="relayout" title="Put every record back in its place in its type's frame">Re-layout</button>
+            <button id="reset" title="Clear the focus, the selection, the search, the author and type filters, then fit everything (Esc clears the focus and selection only)">Reset view</button>
+          </div>
           <div id="empty"></div>
           <details id="legend">
             <summary>Legend · keys</summary>
@@ -169,7 +191,7 @@
               <li><svg width="28" height="10"><line x1="1" y1="5" x2="27" y2="5" stroke="var(--muted)" stroke-width="2"/></svg>entry field (clause_of, fulfills…)</li>
               <li><svg width="28" height="10"><line x1="1" y1="5" x2="27" y2="5" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="4 3"/></svg>link</li>
               <li><svg width="28" height="10"><line x1="1" y1="5" x2="27" y2="5" stroke="var(--ghost)" stroke-width="1.5"/></svg>deleted link</li>
-              <li class="keys">Double-click: focus a record and its neighbours · ← → step through them · Enter: focus · Backspace: back · Esc: clear · F: fit, and Auto-fit on · Z: zoom · wheel or pinch: zoom at the cursor; any zoom or pan turns Auto-fit off</li>
+              <li class="keys">Double-click: focus a record and its neighbours · ← → step through them · Enter: focus · Backspace: back · Esc: clear · F: fit, and Auto-fit on · Z: zoom · /: search · N: Network view · Reset view: clear everything · wheel or pinch: zoom at the cursor; any zoom or pan turns Auto-fit off</li>
             </ul>
           </details>
         </div>
@@ -197,7 +219,7 @@
               <li><svg width="22" height="18"><rect x="1" y="3" width="20" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/></svg><span><b>Cell</b>: first line <b>[app id]</b> is the app it belongs to, second line the member and, for a clone, its clone id.</span></li>
               <li><svg width="22" height="18"><rect x="1" y="3" width="20" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3"/></svg><span>Dashed: a disabled clone.</span></li>
               <li><span><b>Colour</b>: from the DNA hash and its role. A role's clones are shades of one colour.</span></li>
-              <li><span>Hover: highlight a cell, its box and its peers; the rest dims. Click a cell or a box: open its records. Wheel: zoom. Drag: pan. F: fit. Esc: back.</span></li>
+              <li><span>Hover: highlight a cell, its box and its peers; the rest dims. Click a cell or a box: open its records. Search (/): finds an app, role, clone, member or hash and centres it; Enter steps to the next match. Wheel: zoom. Drag: pan. F: fit everything. Esc or ← Back: return to the records.</span></li>
             </ul>
           </details>
       </section>
@@ -246,16 +268,18 @@
         const label = config.roles[baseRole(role)]?.label ?? baseRole(role);
         return g?.cloneId ? `${label} · ${g.cloneId}` : role === baseRole(role) ? label : `${label} · ${role}`;
       };
+      // Few cells: every label. Many: a label only on the selected and the hovered cell (the circle has no room for eight), the rest by hover title and in the Network view.
       const netStyle = () => [
-        { selector: 'node', style: { 'background-color': (n) => roleColour(n.data('role')), label: 'data(label)', color: css('--ink'), 'font-size': 10, 'text-valign': 'bottom', 'text-margin-y': 4, width: 22, height: 22, 'text-wrap': 'wrap', 'text-background-color': css('--panel'), 'text-background-opacity': 0.9, 'text-background-padding': 2 } },
+        { selector: 'node', style: { 'background-color': (n) => roleColour(n.data('role')), color: css('--ink'), 'font-size': 11, 'text-valign': 'bottom', 'text-margin-y': 4, width: 22, height: 22, 'text-wrap': 'wrap', 'text-max-width': 120, 'text-background-color': css('--panel'), 'text-background-opacity': 0.9, 'text-background-padding': 2, 'border-width': 1.5, 'border-color': css('--panel') } },
+        { selector: 'node.show, node:selected, node.hov', style: { label: 'data(label)' } },
         { selector: 'node:selected', style: { 'border-width': 3, 'border-color': css('--gold') } },
-        { selector: 'edge', style: { width: 1.5, 'line-color': css('--muted'), 'target-arrow-color': css('--muted'), 'target-arrow-shape': 'triangle', 'arrow-scale': 0.7, 'curve-style': 'bezier' } }
+        { selector: 'edge', style: { width: 1.5, 'line-color': css('--edge'), 'target-arrow-color': css('--edge'), 'target-arrow-shape': 'triangle', 'arrow-scale': 0.7, 'curve-style': 'bezier' } }
       ];
       // Wheel and trackpad zoom, proportional to the movement and centred on the cursor (V.wheelZoom).
       // Caught on the way down, before Cytoscape's own wheel handler, which steps unevenly on trackpads.
       function naturalWheel(c, container, onManual) {
         container.parentElement.addEventListener('wheel', (e) => {
-          if (!(e.target instanceof Node) || !container.contains(e.target) || e.target.closest?.('#legend')) return;
+          if (!(e.target instanceof Node) || !container.contains(e.target) || e.target.closest?.('#legend, #gctl')) return;
           e.preventDefault(); e.stopPropagation();
           const r = container.getBoundingClientRect();
           // A sideways trackpad swipe pans; everything else zooms.
@@ -267,6 +291,8 @@
       const net = cytoscape({ container: $('net'), style: netStyle(), minZoom: V.VIEW.minZoom, maxZoom: V.VIEW.maxZoom, boxSelectionEnabled: false, autoungrabify: false });
       naturalWheel(net, $('net'));
       net.on('tap', 'node', (e) => selectCell(e.target.id()));
+      net.on('mouseover', 'node', (e) => { e.target.addClass('hov'); $('net').title = e.target.data('label'); });
+      net.on('mouseout', 'node', (e) => { e.target.removeClass('hov'); $('net').title = ''; });
 
       function renderNetwork() {
         const { network, summary } = state.data;
@@ -274,6 +300,7 @@
         if (net.scratch('ids') !== ids) {
           net.elements().remove();
           net.add(network.nodes.map((n) => ({ data: { id: n.id, role: n.graph, label: `${memberOf(n.agentKey) ?? n.appId} · ${roleName(n.graph)}` } })));
+          net.nodes().toggleClass('show', network.nodes.length <= 4);
           net.add(network.edges.map((e) => ({ data: { id: e.id, source: e.source, target: e.target } })));
           net.layout({ name: 'circle', padding: 24, sort: (a, b) => (a.data('role') + a.id()).localeCompare(b.data('role') + b.id()) }).run();
           net.scratch('ids', ids);
@@ -303,11 +330,7 @@
       // nothing overlaps and the same capture is the same picture. Colours: V.spaceColour. Tested in tests/topology.test.ts.
       const NETSZ = V.NET;
       const isDark = () => css('--bg') === '#141826';
-      const tone = (sp) => {
-        const c = V.spaceColour(sp), d = isDark();
-        const l = d ? 40 + (c.l - 30) * 0.6 : 20 + (c.l - 30) * 0.65;
-        return { line: `hsl(${c.h}, ${c.s}%, ${l}%)`, fill: `hsl(${c.h}, ${d ? 34 : 60}%, ${d ? 17 : 93}%)` };
-      };
+      const tone = (sp) => { const { line, fill } = V.spaceTone(sp, isDark()); return { line, fill }; };
       const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
       const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
       const topoStyle = () => [
@@ -321,7 +344,7 @@
         { selector: 'node[kind = "cell"].sib', style: { 'border-width': 3.5 } },
         { selector: 'node[kind = "cell"].focus', style: { 'border-width': 5, 'border-color': css('--gold') } },
         { selector: 'node.match', style: { 'border-width': 5, 'border-color': css('--sky') } },
-        { selector: 'node.dim, edge.dim', style: { opacity: 0.4 } }
+        { selector: 'node.dim, edge.dim', style: { opacity: 0.5 } }
       ];
       const topo = cytoscape({ container: $('topo'), style: topoStyle(), minZoom: V.VIEW.minZoom, maxZoom: V.VIEW.maxZoom, boxSelectionEnabled: false, autoungrabify: true });
       let topoManual = false;
@@ -404,19 +427,45 @@
         const shared = t.spaces.filter((s) => s.cells.length > 1).length;
         $('netcounts').textContent = `${plural(t.conductors.length, 'conductor')} · ${plural(t.apps.length, 'app')} · ${plural(t.cells.length, 'cell')} · ${plural(t.spaces.length, 'DHT space')}${shared ? ` (${shared} shared)` : ''}`;
       }
-      function applyFind() {
-        const q = $('netfind').value.trim().toLowerCase();
+      const findQuery = () => $('netfind').value.trim();
+      let findAt = -1;
+      const findMatches = () => V.matchTopology(state.data.topology, findQuery(), (agent) => memberOf(agent));
+      // `centre`: bring the matches into view, as large as they fit (one match is centred, never zoomed past the Fit limit).
+      function applyFind({ centre = false } = {}) {
         topo.elements().removeClass('match dim');
-        if (!q) { topoCounts(); return; }
+        if (!findQuery()) { findAt = -1; topoCounts(); if (centre) fitTopo(); return; }
         const t = state.data.topology;
-        const hit = new Set();
-        for (const sp of t.spaces) {
-          const own = [sp.dnaHash, sp.name, sp.role, sp.cloneId ?? '', sp.networkSeed ?? ''].join(' ').toLowerCase().includes(q);
-          for (const c of t.cells.filter((x) => x.dnaHash === sp.dnaHash)) if (own || [c.id, c.appId, c.role, c.cloneId ?? ''].join(' ').toLowerCase().includes(q)) { hit.add(c.id); hit.add(`space:${sp.dnaHash}`); hit.add(`head:${sp.dnaHash}`); }
-        }
-        topo.nodes().forEach((n) => (hit.has(n.id()) ? (n.data('kind') === 'cell' ? n.addClass('match') : null) : n.addClass('dim')));
+        const m = findMatches();
+        const cells = new Set(m.cells), spaces = new Set(m.spaces);
+        topo.nodes().forEach((n) => {
+          const k = n.data('kind');
+          if (k === 'cell') n.addClass(cells.has(n.id()) ? 'match' : 'dim');
+          else if (!spaces.has(n.data('hash'))) n.addClass('dim');
+        });
         topo.edges().addClass('dim');
-        $('netcounts').textContent = `${t.cells.filter((c) => hit.has(c.id)).length} of ${plural(t.cells.length, 'cell')} match`;
+        $('netcounts').textContent = m.cells.length ? `${plural(m.cells.length, 'cell')} of ${t.cells.length} match · Enter: next` : `No match for “${findQuery()}”`;
+        if (centre && m.cells.length) {
+          findAt = -1;
+          const shown = topo.nodes().filter((n) => (n.data('kind') === 'cell' ? cells.has(n.id()) : spaces.has(n.data('hash')) && n.data('kind') === 'space'));
+          focusOn(shown);
+        }
+      }
+      // Fits `eles` into the pane, never past the zoom Fit allows, and stops the pane refitting under the reader.
+      function focusOn(eles) {
+        if (eles.empty()) return;
+        topo.stop();
+        topo.fit(eles, 40);
+        if (topo.zoom() > 1.4) { topo.zoom(1.4); topo.center(eles); }
+        topoManual = true;
+      }
+      // Enter steps through the matching cells, centring each.
+      function nextMatch(dir = 1) {
+        const m = findMatches().cells;
+        if (!m.length) return;
+        findAt = (findAt + dir + m.length) % m.length;
+        const el = topo.$id(m[findAt]);
+        focusOn(el.union(topo.$id(`space:${el.data('hash')}`)));
+        $('netcounts').textContent = `${findAt + 1} of ${m.length} · ${m[findAt]}`;
       }
       function topoFocus(el) {
         topo.elements().removeClass('dim focus sib on peer');
@@ -463,9 +512,12 @@
         $('role').value = name;
         $('role').onchange({ target: $('role') });
       });
-      $('netfind').oninput = applyFind;
-      $('netfind').onkeydown = (e) => { if (e.key === 'Escape') { e.target.value = ''; applyFind(); e.target.blur(); e.stopPropagation(); } };
-      $('netfit').onclick = fitTopo;
+      $('netfind').oninput = () => applyFind({ centre: true });
+      $('netfind').onkeydown = (e) => {
+        if (e.key === 'Escape') { e.target.value = ''; applyFind({ centre: true }); e.target.blur(); e.stopPropagation(); }
+        else if (e.key === 'Enter') { e.preventDefault(); nextMatch(e.shiftKey ? -1 : 1); }
+      };
+      $('netfit').onclick = () => { $('netfind').value = ''; applyFind(); fitTopo(); };
 
       // Records or Network: the Network view takes the whole page, and Esc or the tab brings the records back.
       function setView(view) {
@@ -484,30 +536,37 @@
       document.addEventListener('keydown', (e) => {
         if (e.ctrlKey || e.metaKey || e.altKey) return;
         if (e.target instanceof Element && e.target.closest('input, select, textarea')) return;
-        if (!inNetView()) { if (e.key === 'n' || e.key === 'N') { e.preventDefault(); setView('network'); } return; }
+        if (!inNetView()) {
+          if (e.key === 'n' || e.key === 'N') { e.preventDefault(); setView('network'); }
+          else if (e.key === '/') { e.preventDefault(); $('search').focus(); $('search').select(); }
+          return;
+        }
         if (e.target instanceof Element && e.target.closest('button, summary') && e.key !== 'Escape') return;
         e.stopImmediatePropagation();
         if (e.key === 'Escape') setView('records');
-        else if (e.key === 'f' || e.key === 'F') fitTopo();
+        else if (e.key === 'f' || e.key === 'F') { $('netfind').value = ''; applyFind(); fitTopo(); }
+        else if (e.key === '/') { e.preventDefault(); $('netfind').focus(); $('netfind').select(); }
       }, true);
 
       // ---- Entry graph --------------------------------------------------
+      // Labels keep a readable size on screen: the font grows in graph units as the view zooms out (V.labelSize), so Fit does not shrink them to specks.
+      let labelPx = V.labelSize(1);
       const typeColour = new Map();
       const colourOf = (t) => typeColour.get(t) ?? css('--muted');
       const graphStyle = () => [
-        { selector: 'node', style: { 'background-color': (n) => colourOf(n.data('entryType')), label: 'data(label)', color: css('--ink'), 'font-size': 10, 'text-valign': 'bottom', 'text-margin-y': 3, 'text-wrap': 'ellipsis', 'text-max-width': 110, 'min-zoomed-font-size': 7, width: 18, height: 18, shape: 'round-rectangle', 'border-width': 0, 'transition-property': 'opacity', 'transition-duration': '0.6s' } },
+        { selector: 'node', style: { 'background-color': (n) => colourOf(n.data('entryType')), label: 'data(label)', color: css('--ink'), 'font-size': () => labelPx, 'text-valign': 'bottom', 'text-margin-y': 3, 'text-wrap': 'ellipsis', 'text-max-width': 140, 'text-background-color': css('--bg'), 'text-background-opacity': 0.8, 'text-background-padding': 1, 'min-zoomed-font-size': 7, width: 18, height: 18, shape: 'round-rectangle', 'border-width': 0, 'transition-property': 'opacity', 'transition-duration': '0.6s' } },
         { selector: 'node[kind = "agent"]', style: { shape: 'ellipse', width: 24, height: 24, 'background-color': css('--accent'), 'border-width': 2, 'border-color': css('--gold') } },
-        { selector: 'node[kind = "group"]', style: { width: 34, height: 34, 'border-width': 3, 'border-style': 'dashed', 'border-color': css('--ink'), 'font-weight': 600, 'font-size': 11, 'text-wrap': 'wrap', 'text-max-width': 200 } },
+        { selector: 'node[kind = "group"]', style: { width: 34, height: 34, 'border-width': 3, 'border-style': 'dashed', 'border-color': css('--ink'), 'font-weight': 600, 'font-size': () => labelPx + 1, 'text-wrap': 'wrap', 'text-max-width': 200 } },
         { selector: 'node[revs > 1]', style: { 'border-width': 3, 'border-style': 'double', 'border-color': css('--ink') } },
         { selector: 'node[?private]', style: { 'border-width': 3, 'border-style': 'dotted', 'border-color': css('--ink') } },
         { selector: 'node[?deleted]', style: { 'background-color': css('--ghost'), opacity: 0.55, 'border-style': 'dashed', 'border-width': 2, 'border-color': css('--err') } },
         // One frame per entry type: the records of a type stay together inside it. It takes no clicks.
-        { selector: 'node[kind = "cluster"]', style: { shape: 'round-rectangle', 'background-color': (n) => colourOf(n.data('entryType')), 'background-opacity': 0.07, 'border-width': 1, 'border-color': (n) => colourOf(n.data('entryType')), 'border-opacity': 0.55, padding: 10, label: 'data(label)', 'text-valign': 'top', 'text-halign': 'center', 'text-margin-y': -3, 'font-size': 10.5, 'font-weight': 600, color: css('--muted'), 'text-wrap': 'none', 'min-zoomed-font-size': 6, events: 'no' } },
+        { selector: 'node[kind = "cluster"]', style: { shape: 'round-rectangle', 'background-color': (n) => colourOf(n.data('entryType')), 'background-opacity': 0.07, 'border-width': 1, 'border-color': (n) => colourOf(n.data('entryType')), 'border-opacity': 0.55, padding: 10, label: 'data(label)', 'text-valign': 'top', 'text-halign': 'center', 'text-margin-y': -3, 'font-size': () => labelPx + 1, 'font-weight': 600, color: css('--ink'), 'text-wrap': 'none', 'min-zoomed-font-size': 6, events: 'no' } },
         { selector: 'node.new', style: { opacity: 0 } },
         { selector: 'node:selected', style: { 'overlay-color': css('--gold'), 'overlay-opacity': 0.35, 'overlay-padding': 6 } },
-        { selector: 'edge', style: { width: 1.2, 'line-color': css('--line'), 'target-arrow-color': css('--line'), 'target-arrow-shape': 'triangle', 'arrow-scale': 0.7, 'curve-style': 'bezier', 'font-size': 9, color: css('--muted'), 'text-rotation': 'autorotate', 'text-background-color': css('--bg'), 'text-background-opacity': 0.85, 'text-background-padding': 1 } },
+        { selector: 'edge', style: { width: 1.2, 'line-color': css('--edge'), 'target-arrow-color': css('--edge'), 'target-arrow-shape': 'triangle', 'arrow-scale': 0.7, 'curve-style': 'bezier', 'font-size': () => labelPx - 1, color: css('--muted'), 'text-rotation': 'autorotate', 'text-background-color': css('--bg'), 'text-background-opacity': 0.85, 'text-background-padding': 1 } },
         { selector: 'edge[via = "field"]', style: { width: 2, 'line-color': css('--muted'), 'target-arrow-color': css('--muted') } },
-        { selector: 'edge.lab', style: { label: 'data(label)', color: css('--ink'), 'font-size': 10 } },
+        { selector: 'edge.lab', style: { label: 'data(label)', color: css('--ink'), 'font-size': () => labelPx } },
         { selector: 'edge[via = "link"]', style: { 'line-style': 'dashed' } },
         { selector: 'edge[?deleted]', style: { 'line-color': css('--ghost'), 'target-arrow-color': css('--ghost'), opacity: 0.5 } },
         { selector: 'edge:selected', style: { 'line-color': css('--gold'), 'target-arrow-color': css('--gold'), width: 3, label: 'data(label)' } },
@@ -518,6 +577,11 @@
       ];
       const cy = cytoscape({ container: $('graph'), style: graphStyle(), minZoom: V.VIEW.minZoom, maxZoom: V.VIEW.maxZoom });
       const records = () => cy.nodes().not('[kind = "cluster"]');
+      let labelFrame = 0;
+      cy.on('zoom', () => {
+        cancelAnimationFrame(labelFrame);
+        labelFrame = requestAnimationFrame(() => { const px = V.labelSize(cy.zoom()); if (px !== labelPx) { labelPx = px; cy.style().update(); } });
+      });
 
       // ---- Auto-fit -----------------------------------------------------
       // On by default. What refits and what turns it off: V.autoFit, tested in tests/view.test.ts.
@@ -535,7 +599,6 @@
         autoFitOn = r.on;
         $('autofit').classList.toggle('on', autoFitOn);
         $('autofit').setAttribute('aria-pressed', String(autoFitOn));
-        $('autofit').textContent = autoFitOn ? 'Auto-fit' : 'Auto-fit off';
         if (trigger === 'manual') cy.stop();
         if (r.fit) fitNow(animate, eles);
       }
@@ -584,7 +647,9 @@
         const lock = n.private ? `🔒 ${base}` : base;
         return n.revisions.length > 1 ? `${lock} (v${n.revisions.length})` : lock;
       };
-      const nodeData = (n) => ({ id: n.id, kind: n.kind, entryType: n.entryType, label: n.kind === 'group' ? `${n.entryType}\n×${n.count}` : nodeLabel(n), full: nodeLabel(n), revs: n.revisions?.length ?? 0, deleted: !!n.deleted, private: !!n.private, author: n.author ?? '', count: n.count ?? 0, createdAt: n.createdAt ?? '' });
+      const nodeData = (n, framed = new Set()) => ({ id: n.id, kind: n.kind, entryType: n.entryType, label: n.kind === 'group' ? `${n.entryType}\n×${n.count}` : framed.has(n.entryType) && n.kind === 'entry' ? framedLabel(n) : nodeLabel(n), full: nodeLabel(n), revs: n.revisions?.length ?? 0, deleted: !!n.deleted, private: !!n.private, author: n.author ?? '', count: n.count ?? 0, createdAt: n.createdAt ?? '' });
+      // Inside its type's frame a record needs not repeat the type: the frame's header says it.
+      const framedLabel = (n) => { const base = n.label || n.entryType; const lock = n.private ? `🔒 ${base}` : base; return n.revisions.length > 1 ? `${lock} (v${n.revisions.length})` : lock; };
       const edgeData = (e) => ({ ...e, label: e.count > 1 ? `${e.label} ×${e.count}` : e.label });
 
       function renderGraph(mode) {
@@ -597,6 +662,9 @@
         typeColour.clear();
         [...new Set(g.nodes.filter((n) => n.kind === 'entry').map((n) => n.entryType))].sort().forEach((t, i) => typeColour.set(t, PALETTE[i % PALETTE.length]));
         const v = viewGraph();
+        const perType = new Map();
+        for (const n of v.nodes) perType.set(n.entryType, (perType.get(n.entryType) ?? 0) + 1);
+        const framed = new Set([...perType].filter(([, c]) => c > 1).map(([t]) => t));
         if (fresh) { cy.elements().remove(); state.seenNodes = new Set(); state.focus = []; }
         const wanted = new Set([...v.nodes.map((n) => n.id), ...v.edges.map((e) => e.id)]);
         // Frames are left to layout(): removing a frame would remove the records inside it.
@@ -605,8 +673,8 @@
         gone.remove();
         for (const n of v.nodes) {
           const el = cy.$id(n.id);
-          if (el.nonempty()) { el.data(nodeData(n)); continue; }
-          cy.add({ group: 'nodes', data: nodeData(n), position: { x: 0, y: 0 }, classes: relayout || state.seenNodes.has(n.id) ? '' : 'new' });
+          if (el.nonempty()) { el.data(nodeData(n, framed)); continue; }
+          cy.add({ group: 'nodes', data: nodeData(n, framed), position: { x: 0, y: 0 }, classes: relayout || state.seenNodes.has(n.id) ? '' : 'new' });
           changed = true;
         }
         for (const e of v.edges) {
@@ -633,7 +701,9 @@
           nodes: nodes.map((n) => ({ id: n.id(), kind: n.data('kind'), entryType: n.data('entryType'), label: n.data('label'), createdAt: n.data('createdAt') })),
           edges: cy.edges().map((e) => ({ id: e.id(), source: e.source().id(), target: e.target().id(), label: e.data('label'), via: e.data('via'), deleted: !!e.data('deleted') }))
         };
-        const { positions, clusters } = V.clusteredLayout(graph);
+        // Packed toward the pane's own shape, so a wide pane gets a wide picture and the labels stay large at Fit.
+        const paneAspect = cy.width() > 0 && cy.height() > 0 ? Math.round(Math.min(3, Math.max(0.8, cy.width() / cy.height())) * 10) / 10 : undefined;
+        const { positions, clusters } = V.clusteredLayout(graph, paneAspect ? { aspect: paneAspect } : {});
         const parentOf = new Map(clusters.flatMap((c) => c.ids.map((id) => [id, c.parent])));
         cy.batch(() => {
           for (const c of clusters) {
@@ -728,7 +798,10 @@
         const unlinked = state.hideUnlinked ? g.nodes.length - (shown + grouped) - g.nodes.filter((n) => state.hiddenTypes.has(n.entryType)).length : 0;
         $('counts').textContent = `${g.nodes.length} records: ${shown + grouped} on the graph${grouped ? ` (${grouped} in groups)` : ''}${unlinked > 0 ? `, ${unlinked} unlinked above` : ''} · ${cy.edges().length} edges` + (q ? ` · ${cy.$('.match').length} match` : '');
         $('empty').style.display = records().length ? 'none' : 'flex';
-        $('empty').textContent = g.nodes.length ? 'Every type is off the graph: click a type above to bring it back.' : 'No records in this DNA yet. Create a profile in a member tab and they appear here.';
+        const hiddenByUnlinked = g.nodes.length && state.hideUnlinked && !shown && !grouped && g.nodes.some((n) => !state.hiddenTypes.has(n.entryType));
+        $('empty').textContent = !g.nodes.length ? 'No records in this DNA yet. Create a profile in a member tab and they appear here.'
+          : hiddenByUnlinked ? 'No record here links to another: they are in the strip above. Turn off Hide unlinked to place them on the graph.'
+          : 'Every type is off the graph: click a type above to bring it back.';
       }
 
       // The records Hide unlinked keeps off the canvas, one button per label with its count.
@@ -775,10 +848,10 @@
         const g = roleGraph();
         if (!state.focus.length || !g) { $('crumbs').innerHTML = ''; return; }
         const label = (id) => { const n = g.nodes.find((x) => x.id === id); return n ? nodeLabel(n) : short(id); };
-        $('crumbs').innerHTML = '<button data-crumb="0">All records</button>' + state.focus.map((id, i) =>
+        $('crumbs').innerHTML = '<button class="back" data-crumb="back" title="One step back (Backspace)">← Back</button><button data-crumb="0" title="Show every record again (Esc)">All records</button>' + state.focus.map((id, i) =>
           ` › <button data-crumb="${i + 1}" title="${esc(label(id))}"${i === state.focus.length - 1 ? ' aria-current="true"' : ''}>${esc(label(id))}</button>`).join('');
       }
-      $('crumbs').onclick = (e) => { const b = e.target.closest('[data-crumb]'); if (b) popFocus(Number(b.dataset.crumb)); };
+      $('crumbs').onclick = (e) => { const b = e.target.closest('[data-crumb]'); if (!b) return; if (b.dataset.crumb === 'back') popFocus(); else popFocus(Number(b.dataset.crumb)); };
       function step(dir) {
         const from = state.anchor || state.selected;
         if (!from || cy.$id(from).empty()) return;
@@ -825,6 +898,7 @@
       }
       const copyBtn = (text) => `<button class="copy" data-copy="${esc(text)}">copy</button>`;
       $('detail').onclick = (e) => {
+        if (e.target.closest('[data-clear]')) { select(null); return; }
         const c = e.target.closest('[data-copy]');
         if (c) { navigator.clipboard?.writeText(c.dataset.copy).then(() => { c.textContent = 'copied'; setTimeout(() => (c.textContent = 'copy'), 1200); }); return; }
         const l = e.target.closest('[data-node]');
@@ -832,6 +906,10 @@
       };
 
       function renderDetail() {
+        renderDetailBody();
+        if (state.selected) $('detail').insertAdjacentHTML('afterbegin', '<button class="clear" data-clear title="Clear the selection (Esc)">✕ Clear selection</button>');
+      }
+      function renderDetailBody() {
         const g = roleGraph();
         const box = $('detail');
         if (!g || !state.selected) { box.innerHTML = '<p class="none">Select a record, an agent or an edge.</p>'; return; }
@@ -913,13 +991,21 @@
         autoFit('search', { eles: hits.nonempty() ? hits : undefined });
       };
       $('search').onkeydown = (e) => { if (e.key === 'Enter') { const m = cy.$('.match').first(); if (m.nonempty()) select(m.id(), { centre: true }); } };
-      $('labels').onclick = (e) => { state.edgeLabels = !state.edgeLabels; e.target.classList.toggle('on', state.edgeLabels); refreshLabels(); };
-      $('group').onclick = (e) => { state.grouping = !state.grouping; state.expanded.clear(); e.target.classList.toggle('on', state.grouping); renderGraph('relayout'); };
-      $('unlinked').onclick = (e) => { state.hideUnlinked = !state.hideUnlinked; e.target.classList.toggle('on', state.hideUnlinked); renderGraph('relayout'); };
+      $('labels').onclick = () => { state.edgeLabels = !state.edgeLabels; setToggle($('labels'), state.edgeLabels); refreshLabels(); };
+      $('group').onclick = () => { state.grouping = !state.grouping; state.expanded.clear(); setToggle($('group'), state.grouping); renderGraph('relayout'); };
+      $('unlinked').onclick = () => { state.hideUnlinked = !state.hideUnlinked; setToggle($('unlinked'), state.hideUnlinked); renderGraph('relayout'); };
       $('fit').onclick = fit;
       $('autofit').onclick = () => autoFit('toggle');
       $('zoomsel').onclick = zoomToSelection;
       $('relayout').onclick = () => { for (const k of [...state.positions.keys()]) if (k.startsWith(`${state.role}|`)) state.positions.delete(k); layout({ animate: true }); };
+      // Back to the first view of the records: no focus, selection, search, author or hidden type; everything fitted.
+      function resetView() {
+        state.focus = []; state.anchor = null; state.selected = null; state.search = ''; state.author = ''; state.hiddenTypes.clear(); state.expanded.clear();
+        $('search').value = ''; $('author').value = '';
+        cy.$(':selected').unselect();
+        renderGraph('relayout'); renderChain(); fit();
+      }
+      $('reset').onclick = resetView;
 
       function renderControls() {
         const roles = Object.keys(state.data.roles).sort();
@@ -932,10 +1018,12 @@
 
       // ---- Live refresh -------------------------------------------------
       let live = true, busy = false, first = true;
-      $('live').onclick = (e) => { live = !live; e.target.classList.toggle('on', live); };
+      // A toggle's state is its `on` class and its aria-pressed, always together.
+      const setToggle = (btn, on) => { btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', String(on)); };
+      $('live').onclick = () => { live = !live; setToggle($('live'), live); };
       $('refresh').onclick = () => load(true);
       // Private entries are off in every new tab: the choice lasts for this tab's session only (sessionStorage, never the URL), so a shared link or a screenshot of a fresh page holds none.
-      const setPrivateButton = () => { $('private').classList.toggle('on', state.showPrivate); $('private').setAttribute('aria-pressed', String(state.showPrivate)); $('private').textContent = state.showPrivate ? 'Hide private entries' : 'Show private entries'; };
+      const setPrivateButton = () => { setToggle($('private'), state.showPrivate); $('private').textContent = state.showPrivate ? 'Hide private entries' : 'Show private entries'; };
       try { state.showPrivate = sessionStorage.getItem('inspector-private') === '1'; } catch {}
       setPrivateButton();
       $('private').onclick = async () => {

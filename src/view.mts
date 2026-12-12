@@ -287,6 +287,18 @@ export function fitView(box: Box, width: number, height: number, opts: Partial<t
 }
 
 /**
+ * The label font, in graph units, that shows at about `screenPx` on screen at `zoom`:
+ * it grows as the view zooms out so a fitted graph keeps readable labels, never
+ * under `min` (zoomed in, labels stay their normal size) nor over `max` (so two
+ * neighbours' labels, one cell apart, cannot touch). Rounded to half a unit.
+ */
+export function labelSize(zoom: number, opts: { screenPx?: number; min?: number; max?: number } = {}): number {
+  const { screenPx = 10.5, min = 10, max = 26 } = opts;
+  const raw = zoom > 0 ? screenPx / zoom : max;
+  return Math.round(Math.min(max, Math.max(min, raw)) * 2) / 2;
+}
+
+/**
  * The zoom level after one wheel event: proportional to how far the wheel or
  * trackpad moved, so a trackpad's many small events glide and a mouse notch
  * steps about a fifth. A pinch arrives as a wheel event with ctrlKey and small
@@ -363,6 +375,104 @@ export function spaceColour(space: { dnaHash: string; role: string; cloneId: str
   const l = space.cloneId === null ? 46 : shades[(Number.isNaN(nth) ? hashOf(space.cloneId) : nth) % shades.length];
   const jitter = (hashOf(space.dnaHash) % 11) - 5;
   return { h: (base + jitter + 360) % 360, s: 62, l };
+}
+
+// ---- Contrast -----------------------------------------------------------
+
+/** The page background of each theme: what a box border has to stand out against (the page's `--bg`). */
+export const PAGE = { light: '#f3f4f8', dark: '#141826' };
+
+type Rgb = [number, number, number];
+
+/** HSL (degrees, percent, percent) to 8-bit RGB. */
+export function hslToRgb(h: number, s: number, l: number): Rgb {
+  const sat = s / 100;
+  const lig = l / 100;
+  const k = (n: number) => (n + h / 30) % 12;
+  const a = sat * Math.min(lig, 1 - lig);
+  const f = (n: number) => lig - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return [Math.round(255 * f(0)), Math.round(255 * f(8)), Math.round(255 * f(4))];
+}
+
+/** `#rrggbb` to 8-bit RGB. */
+export function hexToRgb(hex: string): Rgb {
+  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Rgb;
+}
+
+/** WCAG 2 contrast ratio between two RGB colours, 1 to 21. */
+export function contrast(a: Rgb, b: Rgb): number {
+  const lin = (c: number) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const lum = ([r, g, bl]: Rgb) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(bl);
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** The least contrast a box border keeps against the page and against its own fill, in both themes. */
+export const BORDER_CONTRAST = 4.5;
+
+/**
+ * The line and fill colours of a space's box, as CSS `hsl()` strings, for a theme.
+ * The family and the sibling order come from `spaceColour`; the lightness is then
+ * set inside the band where the border keeps `BORDER_CONTRAST` against the page
+ * and the box's own fill, whatever the hue (a blue or a red needs a lighter line
+ * on navy than a green does). Pure: same space, same theme, same colours.
+ */
+export function spaceTone(
+  space: { dnaHash: string; role: string; cloneId: string | null },
+  dark: boolean
+): { line: string; fill: string; lineRgb: Rgb; fillRgb: Rgb } {
+  const c = spaceColour(space);
+  const page = hexToRgb(dark ? PAGE.dark : PAGE.light);
+  const fillS = dark ? 34 : 60;
+  const fillL = dark ? 17 : 93;
+  const fillRgb = hslToRgb(c.h, fillS, fillL);
+  const ok = (l: number) => {
+    const rgb = hslToRgb(c.h, c.s, l);
+    return contrast(rgb, page) >= BORDER_CONTRAST && contrast(rgb, fillRgb) >= BORDER_CONTRAST;
+  };
+  // The first lightness, walking from the middle toward the page's far pole, at which the line is clear;
+  // the sibling shades of one role then sit in a band beyond it, so they stay apart and stay clear.
+  const SPAN = 22;
+  let edge = dark ? 30 : 70;
+  while (!ok(edge) && edge > 5 && edge < 95) edge += dark ? 1 : -1;
+  const t = (c.l - 30) / 38;
+  const l = Math.round(dark ? Math.min(92, edge + t * SPAN) : Math.max(8, edge - (1 - t) * SPAN));
+  return { line: `hsl(${c.h}, ${c.s}%, ${l}%)`, fill: `hsl(${c.h}, ${fillS}%, ${fillL}%)`, lineRgb: hslToRgb(c.h, c.s, l), fillRgb };
+}
+
+/**
+ * What the Network view's find box matches: a space when its DNA hash, role,
+ * clone id, network seed or name holds the text, a cell when its id, app,
+ * role, clone id or member does, or when its space matches. Case-insensitive,
+ * any part of the text. Returns the ids of the matching cells and of the
+ * spaces to light with them (a space with a matching cell lights too).
+ */
+export function matchTopology(
+  t: {
+    spaces: Array<{ dnaHash: string; name: string; role: string; cloneId: string | null; networkSeed: string | null }>;
+    cells: Array<{ id: string; appId: string; role: string; cloneId: string | null; dnaHash: string }>;
+    apps: Array<{ id: string; agentKey: string }>;
+  },
+  query: string,
+  memberOf: (agentKey: string | undefined) => string | undefined = () => undefined
+): { cells: string[]; spaces: string[] } {
+  const q = query.trim().toLowerCase();
+  if (!q) return { cells: [], spaces: [] };
+  const has = (...parts: Array<string | null | undefined>) => parts.filter(Boolean).join(' ').toLowerCase().includes(q);
+  const agentOf = new Map(t.apps.map((a) => [a.id, a.agentKey]));
+  const cells = new Set<string>();
+  const spaces = new Set<string>();
+  for (const sp of t.spaces) {
+    const own = has(sp.dnaHash, sp.name, sp.role, sp.cloneId, sp.networkSeed);
+    for (const c of t.cells.filter((x) => x.dnaHash === sp.dnaHash)) {
+      const agent = agentOf.get(c.appId);
+      if (own || has(c.id, c.appId, c.role, c.cloneId, agent, memberOf(agent))) {
+        cells.add(c.id);
+        spaces.add(sp.dnaHash);
+      }
+    }
+  }
+  return { cells: [...cells], spaces: [...spaces] };
 }
 
 /** Sizes, in graph units, of what the Network view lays out. */
