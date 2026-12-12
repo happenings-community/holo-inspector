@@ -12,7 +12,8 @@
   },
   "exports": {
     ".": "./dist/src/adapter.mjs",
-    "./hrea": "./dist/src/fragments/hrea.mjs"
+    "./hrea": "./dist/src/fragments/hrea.mjs",
+    "./demo": "./dist/src/demo.mjs"
   },
   "files": [
     "dist",
@@ -22,7 +23,8 @@
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json && node scripts/postbuild.mts",
     "prepack": "bun run build",
-    "test": "bun test"
+    "test": "bun test",
+    "screenshots": "node scripts/screenshots.mts"
   },
   "dependencies": {
     "@holochain/client": "0.21.0",
@@ -31,6 +33,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "playwright": "^1.66.0",
     "typescript": "^7.0.2"
   }
 }

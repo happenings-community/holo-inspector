@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { inspectorView, type InspectorCapture } from './capture.mts';
 import { networkGraph, roleGraph, type CellDump } from './graph.mts';
 import { zomeTypes, type ZomeTypes } from './types.mts';
-import { configOf, genericAdapter, type InspectorAdapter } from './adapter.mts';
+import { configOf, genericAdapter, type InspectorAdapter, type InspectorConfig } from './adapter.mts';
 
 // Files are found relative to this module, never to the working directory, so the
 // server runs the same from a checkout and from an installed package.
@@ -85,9 +85,18 @@ async function typesFor(admin: AdminWebsocket, role: string, cellId: unknown, ad
   return types;
 }
 
-/** The graph page's data: the network of cells, then one record graph per DNA. */
-async function graphState(admins: AdminWebsocket[], adapter: InspectorAdapter) {
-  const c = await capture(admins);
+/** What `/api/graph` answers: the summary, the network of cells and one record graph per DNA. */
+export type GraphState = {
+  summary: ReturnType<typeof inspectorView>;
+  network: ReturnType<typeof networkGraph>;
+  roles: Record<string, ReturnType<typeof roleGraph>>;
+};
+
+/** The graph page's data from a capture: the network of cells, then one record graph per DNA. */
+export async function graphFromCapture(
+  c: InspectorCapture,
+  typesOf: (role: string, cellId: unknown) => Promise<ZomeTypes>
+): Promise<GraphState> {
   const cells = c.apps.flatMap((app) =>
     Object.entries(app.cell_info).flatMap(([role, infos]) =>
       infos
@@ -101,12 +110,18 @@ async function graphState(admins: AdminWebsocket[], adapter: InspectorAdapter) {
         }))
     )
   );
-  const roles: Record<string, ReturnType<typeof roleGraph>> = {};
+  const roles: GraphState['roles'] = {};
   for (const role of [...new Set(cells.map((x) => x.role))]) {
     const ofRole = cells.filter((x) => x.role === role);
-    roles[role] = roleGraph(role, ofRole, await typesFor(admins[0], role, ofRole[0].cellId, adapter));
+    roles[role] = roleGraph(role, ofRole, await typesOf(role, ofRole[0].cellId));
   }
   return { summary: inspectorView(c), network: networkGraph(cells), roles };
+}
+
+/** The graph page's data, read from the conductors. */
+async function graphState(admins: AdminWebsocket[], adapter: InspectorAdapter): Promise<GraphState> {
+  const c = await capture(admins);
+  return graphFromCapture(c, (role, cellId) => typesFor(admins[0], role, cellId, adapter));
 }
 
 /**
@@ -129,6 +144,15 @@ export function serveInspector(sources: ConductorSource[], port: number, adapter
         return ws;
       })
     );
+  return serveGraph(() => admins().then((a) => graphState(a, adapter)), port, configOf(adapter));
+}
+
+/**
+ * The HTTP side alone: serves the page, the view module and the graph library,
+ * and answers `/api/graph` with whatever `readGraph` returns. Live mode reads
+ * conductors; demo mode (demo.mts) returns a bundled capture.
+ */
+export function serveGraph(readGraph: () => Promise<GraphState>, port: number, config: InspectorConfig): Server {
   // The page's pure view logic. Built (dist), it is plain JavaScript next to this module and is served as it is;
   // from a checkout it is TypeScript, served with its types stripped by Node itself (node:module, Node 22.13+).
   const viewModule = () => {
@@ -146,10 +170,9 @@ export function serveInspector(sources: ConductorSource[], port: number, adapter
     if (req.url === '/' || req.url === '/index.html') return send(res, 'text/html; charset=utf-8', page());
     if (req.url === '/vendor/cytoscape.min.js') return send(res, 'text/javascript', readFileSync(CYTOSCAPE));
     if (req.url === '/inspector-view.js') return send(res, 'text/javascript', viewModule());
-    if (req.url === '/api/config') return send(res, 'application/json', JSON.stringify(configOf(adapter)));
+    if (req.url === '/api/config') return send(res, 'application/json', JSON.stringify(config));
     if (req.url === '/api/graph') {
-      admins()
-        .then((admins) => graphState(admins, adapter))
+      readGraph()
         .then((g) => send(res, 'application/json', JSON.stringify(g)))
         .catch((e) => res.writeHead(502).end(e instanceof Error ? e.message : String(e)));
       return;

@@ -29,8 +29,11 @@ describe('the inspector core knows no app', () => {
     expect(genericAdapter.defaultRole).toBeUndefined();
   });
 
-  it('keeps every R&O and hREA name out of the core files, the hREA fragment excepted', () => {
-    const core = [...filesUnder(join(ROOT, 'src')), ...filesUnder(join(ROOT, 'bin'))].filter((f) => !f.endsWith(join('fragments', 'hrea.mts')));
+  it('keeps every R&O and hREA name out of the core files, the hREA fragment and the demo capture excepted', () => {
+    // The demo capture (src/demo/*.json) is real data from a real hApp: it names its roles and zomes.
+    const core = [...filesUnder(join(ROOT, 'src')), ...filesUnder(join(ROOT, 'bin'))].filter(
+      (f) => !f.endsWith(join('fragments', 'hrea.mts')) && !f.includes(join('src', 'demo') + '/')
+    );
     expect(core.length).toBeGreaterThan(8);
     for (const path of core) {
       const file = relative(ROOT, path);

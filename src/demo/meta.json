@@ -1,0 +1,236 @@
+{
+ "adapter": {
+  "title": "Conductor inspector",
+  "roles": {
+   "requests_and_offers": {
+    "label": "Requests & Offers",
+    "colour": "#4720b7"
+   },
+   "hrea": {
+    "label": "hREA",
+    "colour": "#0ea5e9"
+   }
+  },
+  "defaultRole": "requests_and_offers"
+ },
+ "zomes": {
+  "requests_and_offers": [
+   {
+    "zome": "administration_integrity",
+    "entries": [
+     "Status",
+     "RoleGrant",
+     "RoleRevocation"
+    ],
+    "links": [
+     "AllAdministrators",
+     "AgentAdministrators",
+     "StatusUpdates",
+     "AllStatuses",
+     "EntityStatus",
+     "AcceptedEntity",
+     "AgentGrants",
+     "AllGrants",
+     "GrantRevocations"
+    ]
+   },
+   {
+    "zome": "offers_integrity",
+    "entries": [
+     "Offer"
+    ],
+    "links": [
+     "OfferUpdates",
+     "AllOffers",
+     "ActiveOffers",
+     "ArchivedOffers",
+     "UserOffers",
+     "OrganizationOffers",
+     "OfferCreator",
+     "OfferOrganization"
+    ]
+   },
+   {
+    "zome": "requests_integrity",
+    "entries": [
+     "Request"
+    ],
+    "links": [
+     "RequestUpdates",
+     "AllRequests",
+     "ActiveRequests",
+     "ArchivedRequests",
+     "UserRequests",
+     "OrganizationRequests",
+     "RequestCreator",
+     "RequestOrganization"
+    ]
+   },
+   {
+    "zome": "service_types_integrity",
+    "entries": [
+     "ServiceType"
+    ],
+    "links": [
+     "ServiceTypeUpdates",
+     "AllServiceTypes",
+     "ServiceTypeToRequest",
+     "RequestToServiceType",
+     "ServiceTypeToOffer",
+     "OfferToServiceType",
+     "ServiceTypeToUser",
+     "UserToServiceType"
+    ]
+   },
+   {
+    "zome": "users_organizations_integrity",
+    "entries": [
+     "User",
+     "Organization"
+    ],
+    "links": [
+     "UserUpdates",
+     "AllUsers",
+     "MyUser",
+     "UserAgents",
+     "UserStatus",
+     "UserOrganizations",
+     "OrganizationUpdates",
+     "AllOrganizations",
+     "OrganizationCoordinators",
+     "OrganizationMembers",
+     "OrganizationStatus",
+     "OrganizationContacts"
+    ]
+   },
+   {
+    "zome": "mediums_of_exchange_integrity",
+    "entries": [
+     "MediumOfExchange"
+    ],
+    "links": [
+     "MediumOfExchangeUpdates",
+     "AllMediumsOfExchange",
+     "MediumOfExchangeToRequest",
+     "RequestToMediumOfExchange",
+     "MediumOfExchangeToOffer",
+     "OfferToMediumOfExchange"
+    ]
+   },
+   {
+    "zome": "exchanges_integrity",
+    "entries": [
+     "Interest",
+     "Agreement",
+     "Response",
+     "Completion",
+     "Review",
+     "Cancellation"
+    ],
+    "links": [
+     "ListingInterests",
+     "UserInterests",
+     "ListingAgreements",
+     "UserAgreements",
+     "AgreementResponses",
+     "AgreementCompletions",
+     "AgreementReviews",
+     "AgreementCancellations",
+     "AgreementCounters"
+    ]
+   }
+  ],
+  "hrea": [
+   {
+    "zome": "hrea_integrity",
+    "entries": [
+     "Agent",
+     "Agreement",
+     "ProcessSpecification",
+     "Plan",
+     "Process",
+     "Unit",
+     "ResourceSpecification",
+     "RecipeProcess",
+     "RecipeExchange",
+     "Proposal",
+     "RecipeFlow",
+     "Commitment",
+     "Intent",
+     "EconomicResource",
+     "EconomicEvent",
+     "Claim",
+     "SpatialThing",
+     "AgreementBundle"
+    ],
+    "links": [
+     "ReaAgentUpdates",
+     "AllAgents",
+     "ReaAgreementUpdates",
+     "AllAgreements",
+     "ReaProcessSpecificationUpdates",
+     "AllProcessSpecifications",
+     "ReaPlanUpdates",
+     "AllPlans",
+     "ReaProcessSpecificationToReaProcesses",
+     "ReaPlanToReaProcesses",
+     "ReaProcessUpdates",
+     "AllProcesses",
+     "ReaUnitUpdates",
+     "AllUnits",
+     "ReaResourceSpecificationUpdates",
+     "AllResourceSpecifications",
+     "ReaRecipeProcessUpdates",
+     "AllRecipeProcesses",
+     "ReaRecipeExchangeUpdates",
+     "AllRecipeExchanges",
+     "ReaProposalUpdates",
+     "AllProposals",
+     "ReaRecipeExchangeToReaRecipeFlows",
+     "ReaRecipeExchangeToReaRecipeFlowsReciprocal",
+     "ReaRecipeProcessToReaRecipeFlowInputs",
+     "ReaRecipeProcessToReaRecipeFlowOutputs",
+     "ReaRecipeFlowUpdates",
+     "ReaProcessToInputs",
+     "ReaProcessToOutputs",
+     "ProviderToReaCommitments",
+     "ReceiverToReaCommitments",
+     "ReaAgreementToReaCommitments",
+     "ReaPlanToReaCommitments",
+     "ReaPlanToIndependentDemands",
+     "ReaCommitmentUpdates",
+     "ReaProcessToReaIntentInputs",
+     "ReaProcessToReaIntentOutputs",
+     "ProviderToReaIntents",
+     "ReceiverToReaIntents",
+     "ReaIntentUpdates",
+     "ReaEconomicResourceToReaEconomicResources",
+     "ReaEconomicResourceUpdates",
+     "AllEconomicResources",
+     "ReaProcessToReaEconomicEventInputs",
+     "ReaProcessToReaEconomicEventOutputs",
+     "ProviderToReaEconomicEvents",
+     "ReceiverToReaEconomicEvents",
+     "ReaAgreementToReaEconomicEvents",
+     "ReaEconomicEventToReaEconomicEvents",
+     "ReaEconomicEventUpdates",
+     "AllEconomicEvents",
+     "ReaEconomicResourceToReaEconomicEvents",
+     "CommitmentToFulfillingEconomicEvents",
+     "IntentToSatisfyingCommitments",
+     "IntentToSatisfyingEconomicEvents",
+     "ReaClaimUpdates",
+     "AllClaims",
+     "ReaSpatialThingUpdates",
+     "AllSpatialThings",
+     "ReaAgreementBundleUpdates",
+     "AllAgreementBundles",
+     "AllCommitments",
+     "AllIntents",
+     "AllRecipeFlows",
+     "ClaimToSettlingEvents"
+    ]
+   }
+  ]
+ }
+}

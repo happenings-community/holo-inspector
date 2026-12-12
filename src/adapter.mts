@@ -23,7 +23,8 @@ export type InspectorAdapter = {
 };
 
 /** What the page is sent: the adapter without its functions. */
-export type InspectorConfig = Omit<InspectorAdapter, 'zomeNames'>;
+/** `demo` is set by the server, never by an adapter: the page marks itself as showing bundled data. */
+export type InspectorConfig = Omit<InspectorAdapter, 'zomeNames'> & { demo?: boolean };
 
 export const genericAdapter: InspectorAdapter = { title: 'Conductor inspector', roles: {}, zomeNames: () => null };
 
