@@ -31,23 +31,22 @@ holo-inspector --admin 41001 --port 8765 --no-open
 It serves the page on `127.0.0.1`, prints the URL, and opens it unless `--no-open` (or `WEB_OPEN=0`) says not to.
 Each conductor is connected on the page's first request after it is up, so the inspector can start beside the conductors, in the same `concurrently` line for instance.
 
-From a checkout: `node bin/holo-inspector.mts --admin 41001`.
+From a checkout, without a build: `node bin/holo-inspector.mts --admin 41001`.
 
 ## Node, not Bun
 
-The CLI must run under Node 22.13 or later.
+The CLI must run under Node.
 `@holochain/client`'s `AdminWebsocket` handshake fails under Bun ("Expected 101"), so `bun bin/holo-inspector.mts` does not work.
 Bun is fine for installing dependencies and for the tests (`bun install`, `bun test`).
 
-There is no build step.
-Node runs the TypeScript sources directly, and the server serves the page's view module with its types stripped by `node:module`.
+## Build
 
-## Known limit: installed under node_modules
+The published package ships plain JavaScript in `dist/`: `bun run build` compiles `src/` and `bin/` with `tsc` (types stripped, no bundling, relative imports rewritten to `.mjs`) and copies the page.
+`prepack` runs it, so `bun pm pack` and `bun publish` always ship a fresh build.
+Node refuses to strip types from files under `node_modules`, which is why the installed package cannot ship TypeScript sources.
 
-Node refuses to strip types from files under `node_modules` (`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`, checked on Node 24.13).
-So a copy installed as a dependency, with the TypeScript sources shipped as they are, does not start.
-It runs from a checkout.
-Running it as an installed package needs either a build to JavaScript before publishing, or a different way to launch it, and that choice is open.
+The Node floor is 22.0, the one `@holochain/client` declares; the compiled output needs nothing newer.
+Running the TypeScript sources from a checkout (`node bin/holo-inspector.mts`) needs Node 22.13 or later, where `node:module` can strip types for the page's view module.
 
 ## The adapter contract
 

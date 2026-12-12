@@ -7,7 +7,7 @@
  * under Bun ("Expected 101").
  */
 import { AdminWebsocket } from '@holochain/client';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer as createHttpServer, type Server, type ServerResponse } from 'node:http';
 import * as nodeModule from 'node:module';
 import { dirname, join } from 'node:path';
@@ -129,12 +129,15 @@ export function serveInspector(sources: ConductorSource[], port: number, adapter
         return ws;
       })
     );
-  // The page's pure view logic, written in TypeScript and unit-tested as it is,
-  // served with its types stripped by Node itself (node:module, Node 22.13+).
-  const viewModule = () =>
-    (nodeModule as unknown as { stripTypeScriptTypes: (src: string) => string }).stripTypeScriptTypes(
+  // The page's pure view logic. Built (dist), it is plain JavaScript next to this module and is served as it is;
+  // from a checkout it is TypeScript, served with its types stripped by Node itself (node:module, Node 22.13+).
+  const viewModule = () => {
+    const built = join(HERE, 'view.mjs');
+    if (existsSync(built)) return readFileSync(built, 'utf8');
+    return (nodeModule as unknown as { stripTypeScriptTypes: (src: string) => string }).stripTypeScriptTypes(
       readFileSync(join(HERE, 'view.mts'), 'utf8')
     );
+  };
   // Read on every request, so an edit to the page shows on reload without restarting the conductor.
   const page = () => readFileSync(join(HERE, 'page', 'inspector.html'));
   const send = (res: ServerResponse, type: string, body: string | Buffer) =>

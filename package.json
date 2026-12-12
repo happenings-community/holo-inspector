@@ -5,27 +5,32 @@
   "license": "CAL-1.0",
   "type": "module",
   "bin": {
-    "holo-inspector": "bin/holo-inspector.mts"
+    "holo-inspector": "dist/bin/holo-inspector.mjs"
   },
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.0"
   },
   "exports": {
-    ".": "./src/adapter.mts",
-    "./hrea": "./src/fragments/hrea.mts"
+    ".": "./dist/src/adapter.mjs",
+    "./hrea": "./dist/src/fragments/hrea.mjs"
   },
   "files": [
-    "src",
-    "bin",
+    "dist",
     "README.md",
     "LICENSE.md"
   ],
   "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && node scripts/postbuild.mts",
+    "prepack": "bun run build",
     "test": "bun test"
   },
   "dependencies": {
     "@holochain/client": "0.21.0",
     "@msgpack/msgpack": "2.8.0",
     "cytoscape": "3.30.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
   }
 }
