@@ -1,0 +1,25 @@
+[book]
+title = "holo-inspector"
+description = "A browser inspector for a running Holochain 0.7 conductor: cells, records, links, validation and peers."
+authors = ["Happenings Community"]
+language = "en"
+src = "docs/src"
+
+[build]
+build-dir = "book"
+
+[output.html]
+site-url = "/holo-inspector/"
+git-repository-url = "https://github.com/happenings-community/holo-inspector"
+edit-url-template = "https://github.com/happenings-community/holo-inspector/edit/main/docs/src/{path}"
+additional-js = ["mermaid.min.js", "mermaid-init.js"]
+
+[output.html.search]
+enable = true
+limit-results = 20
+teaser-word-count = 30
+
+[preprocessor]
+
+[preprocessor.mermaid]
+command = "mdbook-mermaid"
