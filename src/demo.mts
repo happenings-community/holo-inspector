@@ -4,6 +4,9 @@
  * Holochain 0.7 sandbox after a completed exchange and four cancelled ones, two
  * members on two DNAs; src/demo/meta.json holds the type names and role labels
  * a live run would get from an adapter. The page marks itself "demo data".
+ * The capture's CapGrant secrets are replaced by zeros of the same length, so the
+ * package ships no working capability secret. Private entries are hidden by
+ * default here as in a live run (`/api/graph?private=1` shows them).
  */
 import { readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
@@ -12,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { configOf, type InspectorAdapter, type InspectorConfig } from './adapter.mts';
 import type { InspectorCapture } from './capture.mts';
 import { graphFromCapture, serveGraph, type GraphState } from './server.mts';
+import type { GraphOptions } from './graph.mts';
 import type { ZomeTypes } from './types.mts';
 
 const DEMO_DIR = join(dirname(fileURLToPath(import.meta.url)), 'demo');
@@ -42,10 +46,10 @@ export function demoAdapter(): InspectorAdapter {
   return { ...demoMeta().adapter, zomeNames: () => null };
 }
 
-/** What `/api/graph` answers in demo mode. */
-export function demoGraph(): Promise<GraphState> {
+/** What `/api/graph` answers in demo mode; private entries come without their content unless asked for. */
+export function demoGraph(options: GraphOptions = {}): Promise<GraphState> {
   const { zomes } = demoMeta();
-  return graphFromCapture(demoCapture(), async (role) => zomes[role] ?? []);
+  return graphFromCapture(demoCapture(), async (role) => zomes[role] ?? [], options);
 }
 
 /** The inspector page on 127.0.0.1 over the bundled capture, marked as demo data. */
