@@ -31,7 +31,7 @@ It was then lifted out so that any 0.7 hApp can use it.
   See [Limits and roadmap](limits-and-roadmap.md).
 - **Not for other Holochain lines.** It is tested against captures from Holochain 0.7 and tracks that line.
 - **Not a place to share screenshots of private data.** The page shows what the conductor's state dump returns.
-  Whether that includes private entries has not been checked yet (see [Limits and roadmap](limits-and-roadmap.md)).
+  That includes private entries, which are hidden by default and shown only when you turn on **Show private entries** (see [Limits and roadmap](limits-and-roadmap.md)).
 
 ## Where to go next
 

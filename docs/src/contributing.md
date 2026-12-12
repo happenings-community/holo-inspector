@@ -28,9 +28,12 @@ The tests use `bun:test`.
 | `tests/view.test.ts` | collapsing, filters, focus, the layout, fit, zoom and the auto-fit rules |
 | `tests/cli.test.ts` | argument parsing, port lists, the opener, adapter loading |
 | `tests/demo.test.ts` | the demo capture, its graph and its server |
+| `tests/private-entries.test.ts` | private entries hidden by default, shown on request |
 
 The fixtures are real captures (`tests/fixtures/inspector-dump.json` and `inspector-exchange.json`, byte arrays stored as `{"$bytes": base64}`) and the type enums of a real hApp's integrity zomes (`tests/fixtures/zomes`).
 `src/demo/capture.json` is a copy of the exchange capture, and a test fails if the two drift apart.
+Both have their `CapGrant` secrets replaced by zeros of the same length, so the package ships no capability secret.
+`tests/private-entries.test.ts` checks that private content stays out of the graph and of `/api/graph` by default.
 
 Under Bun, `node:module`'s `stripTypeScriptTypes` does not exist, so the view module's route is not asserted in the unit tests.
 The pack-and-install smoke in CI covers it under Node.

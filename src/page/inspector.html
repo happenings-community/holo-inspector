@@ -82,6 +82,8 @@
       .badge { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; border: 1px solid currentColor; }
       .badge[hidden] { display: none; }
       .badge.demo { color: var(--gold); font-weight: 600; letter-spacing: .02em; }
+      .badge.private { color: var(--ink); background: var(--accent-soft); }
+      #private.on { border-color: var(--gold); color: var(--ink); }
       .integrated { color: var(--ok); } .limbo { color: var(--warn); } .unseen { color: var(--muted); } .deleted { color: var(--err); }
       h3 { font-size: 12px; margin: 12px 0 4px; color: var(--muted); font-weight: 600; }
       ol.revs { margin: 0; padding-left: 18px; }
@@ -120,6 +122,7 @@
           <button id="labels" title="Show every edge label; otherwise only the selected, focused or hovered record's">All edge labels</button>
           <button id="group" class="on" title="Show each type of more than 6 records as one counted node; click it to open it">Group large types</button>
           <button id="unlinked" class="on" title="Keep the records nothing links to or from in the strip above the graph, not on it">Hide unlinked</button>
+          <button id="private" aria-pressed="false" title="Private entries are hidden by default: only their type, hash, author and time show. Turn on to read their content (it comes from each author's own source chain). Do not screenshot or share the page with it on.">Show private entries</button>
           <span class="spacer"></span>
           <button id="fit" title="Fit the graph to the view (F); turns Auto-fit back on">Fit</button>
           <button id="autofit" class="on" aria-pressed="true" title="Refit after every layout, refresh that adds or removes records, group opened or closed, and resize. Panning or zooming by hand turns it off; F turns it on again.">Auto-fit</button>
@@ -141,6 +144,7 @@
               <li><svg width="16" height="16"><rect x="1" y="1" width="14" height="14" rx="3" fill="currentColor" fill-opacity=".08" stroke="currentColor" stroke-opacity=".55"/></svg>frame: every record of one type</li>
               <li><svg width="16" height="16"><rect x="2" y="2" width="12" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="3"/></svg>updated (vN revisions)</li>
               <li><svg width="16" height="16"><rect x="2" y="2" width="12" height="12" rx="3" fill="var(--ghost)" stroke="var(--err)" stroke-dasharray="3 2" stroke-width="2"/></svg>deleted</li>
+              <li><svg width="16" height="16"><rect x="2" y="2" width="12" height="12" rx="3" fill="currentColor" fill-opacity=".5" stroke="currentColor" stroke-width="2" stroke-dasharray="1 2"/></svg>🔒 private entry: content hidden unless Show private entries is on</li>
               <li><svg width="28" height="10"><line x1="1" y1="5" x2="27" y2="5" stroke="var(--muted)" stroke-width="2"/></svg>entry field (clause_of, fulfills…)</li>
               <li><svg width="28" height="10"><line x1="1" y1="5" x2="27" y2="5" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="4 3"/></svg>link</li>
               <li><svg width="28" height="10"><line x1="1" y1="5" x2="27" y2="5" stroke="var(--ghost)" stroke-width="1.5"/></svg>deleted link</li>
@@ -166,7 +170,7 @@
       const GROUP_ABOVE = 6;
       const PALETTE = ['#4720b7', '#0ea5e9', '#d4a90f', '#65a30d', '#ff8800', '#d21919', '#7c8dc4', '#c026d3', '#14b8a6', '#a16207', '#6366f1', '#f43f5e', '#0f766e', '#9333ea'];
       const state = {
-        data: null, role: null, author: '', search: '', hiddenTypes: new Set(), edgeLabels: false,
+        data: null, role: null, author: '', search: '', hiddenTypes: new Set(), edgeLabels: false, showPrivate: false,
         selected: null, selectedCell: null, chainAgent: null, expanded: new Set(), grouping: true, hideUnlinked: true, focus: [], anchor: null, positions: new Map(), seenNodes: new Set(), seenActions: new Set(), signature: ''
       };
       const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -258,6 +262,7 @@
         { selector: 'node[kind = "agent"]', style: { shape: 'ellipse', width: 24, height: 24, 'background-color': css('--accent'), 'border-width': 2, 'border-color': css('--gold') } },
         { selector: 'node[kind = "group"]', style: { width: 34, height: 34, 'border-width': 3, 'border-style': 'dashed', 'border-color': css('--ink'), 'font-weight': 600, 'font-size': 11, 'text-wrap': 'wrap', 'text-max-width': 200 } },
         { selector: 'node[revs > 1]', style: { 'border-width': 3, 'border-style': 'double', 'border-color': css('--ink') } },
+        { selector: 'node[?private]', style: { 'border-width': 3, 'border-style': 'dotted', 'border-color': css('--ink') } },
         { selector: 'node[?deleted]', style: { 'background-color': css('--ghost'), opacity: 0.55, 'border-style': 'dashed', 'border-width': 2, 'border-color': css('--err') } },
         // One frame per entry type: the records of a type stay together inside it. It takes no clicks.
         { selector: 'node[kind = "cluster"]', style: { shape: 'round-rectangle', 'background-color': (n) => colourOf(n.data('entryType')), 'background-opacity': 0.07, 'border-width': 1, 'border-color': (n) => colourOf(n.data('entryType')), 'border-opacity': 0.55, padding: 10, label: 'data(label)', 'text-valign': 'top', 'text-halign': 'center', 'text-margin-y': -3, 'font-size': 10.5, 'font-weight': 600, color: css('--muted'), 'text-wrap': 'none', 'min-zoomed-font-size': 6, events: 'no' } },
@@ -339,9 +344,10 @@
         if (n.kind === 'group') return n.label;
         if (n.kind === 'agent') return memberOf(n.id) ?? n.label;
         const base = n.label ? `${n.entryType}: ${n.label}` : n.entryType;
-        return n.revisions.length > 1 ? `${base} (v${n.revisions.length})` : base;
+        const lock = n.private ? `🔒 ${base}` : base;
+        return n.revisions.length > 1 ? `${lock} (v${n.revisions.length})` : lock;
       };
-      const nodeData = (n) => ({ id: n.id, kind: n.kind, entryType: n.entryType, label: n.kind === 'group' ? `${n.entryType}\n×${n.count}` : nodeLabel(n), full: nodeLabel(n), revs: n.revisions?.length ?? 0, deleted: !!n.deleted, author: n.author ?? '', count: n.count ?? 0, createdAt: n.createdAt ?? '' });
+      const nodeData = (n) => ({ id: n.id, kind: n.kind, entryType: n.entryType, label: n.kind === 'group' ? `${n.entryType}\n×${n.count}` : nodeLabel(n), full: nodeLabel(n), revs: n.revisions?.length ?? 0, deleted: !!n.deleted, private: !!n.private, author: n.author ?? '', count: n.count ?? 0, createdAt: n.createdAt ?? '' });
       const edgeData = (e) => ({ ...e, label: e.count > 1 ? `${e.label} ×${e.count}` : e.label });
 
       function renderGraph(mode) {
@@ -609,7 +615,7 @@
         const out = g.edges.filter((e) => e.source === node.id);
         const inc = g.edges.filter((e) => e.target === node.id);
         box.innerHTML = `
-          <h3>${esc(node.kind === 'agent' ? 'Agent' : node.entryType)} ${node.deleted ? '<span class="badge deleted">deleted</span>' : ''}</h3>
+          <h3>${esc(node.kind === 'agent' ? 'Agent' : node.entryType)} ${node.private ? '<span class="badge private" title="A private entry: it is on its author\'s source chain only">🔒 private</span> ' : ''}${node.deleted ? '<span class="badge deleted">deleted</span>' : ''}</h3>
           <dl>
             <dt>Label</dt><dd>${esc(nodeLabel(node))}</dd>
             <dt>Hash</dt><dd><span class="hash">${esc(node.id)}</span>${copyBtn(node.id)}</dd>
@@ -623,7 +629,7 @@
           <ol class="revs">${node.revisions.map((r, i) => `<li><span class="hash">${esc(short(r.hash))}</span>${copyBtn(r.hash)} ${i ? 'Update' : 'Create'} by ${esc(who(r.author))}, ${esc(time(r.at))} <span class="badge ${valClass(r.validation)}">${esc(r.validation)}</span></li>`).join('')}</ol>
           ${out.length ? `<h3>Points at</h3><ol class="revs">${out.map((e) => `<li>${esc(e.label)} → ${link(e.target)}${e.deleted ? ' <span class="badge deleted">deleted</span>' : ''}</li>`).join('')}</ol>` : ''}
           ${inc.length ? `<h3>Pointed at by</h3><ol class="revs">${inc.map((e) => `<li>${link(e.source)} · ${esc(e.label)}${e.deleted ? ' <span class="badge deleted">deleted</span>' : ''}</li>`).join('')}</ol>` : ''}
-          ${node.kind === 'entry' ? `<h3>Entry, latest revision ${copyBtn(JSON.stringify(node.entry, null, 2))}</h3><pre>${json(node.entry)}</pre>` : ''}`;
+          ${node.kind === 'entry' && node.private && !state.data.showPrivate ? '<h3>Entry</h3><p class="none">🔒 Private: the content is hidden. Turn on Show private entries to read it.</p>' : node.kind === 'entry' ? `<h3>Entry, latest revision ${copyBtn(JSON.stringify(node.entry, null, 2))}</h3><pre>${json(node.entry)}</pre>` : ''}`;
       }
 
       // ---- Source chain timeline ----------------------------------------
@@ -638,7 +644,7 @@
           const key = `${state.role}|${a.hash}`;
           const fresh = state.seenActions.size && !state.seenActions.has(key);
           const cls = [a.nodeId ? '' : 'dim', sel && a.nodeId === sel ? 'hit' : '', fresh ? 'fresh' : ''].join(' ');
-          return `<li class="${cls}" data-node="${esc(a.nodeId ?? '')}" title="${esc(a.hash)}"><span class="seq">${a.seq}</span><span>${esc(a.type)}${a.entryType ? ` · ${esc(a.entryType)}` : ''}</span><span class="at">${esc(time(a.at))}</span></li>`;
+          return `<li class="${cls}" data-node="${esc(a.nodeId ?? '')}" title="${esc(a.hash)}"><span class="seq">${a.seq}</span><span>${a.private ? '🔒 ' : ''}${esc(a.type)}${a.entryType ? ` · ${esc(a.entryType)}` : ''}</span><span class="at">${esc(time(a.at))}</span></li>`;
         }).join('');
         for (const a of g.chains[agent]) state.seenActions.add(`${state.role}|${a.hash}`);
         list.querySelector('.hit')?.scrollIntoView({ block: 'nearest' });
@@ -691,12 +697,24 @@
       let live = true, busy = false, first = true;
       $('live').onclick = (e) => { live = !live; e.target.classList.toggle('on', live); };
       $('refresh').onclick = () => load(true);
+      // Private entries are off in every new tab: the choice lasts for this tab's session only (sessionStorage, never the URL), so a shared link or a screenshot of a fresh page holds none.
+      const setPrivateButton = () => { $('private').classList.toggle('on', state.showPrivate); $('private').setAttribute('aria-pressed', String(state.showPrivate)); $('private').textContent = state.showPrivate ? 'Hide private entries' : 'Show private entries'; };
+      try { state.showPrivate = sessionStorage.getItem('inspector-private') === '1'; } catch {}
+      setPrivateButton();
+      $('private').onclick = async () => {
+        state.showPrivate = !state.showPrivate;
+        try { sessionStorage.setItem('inspector-private', state.showPrivate ? '1' : '0'); } catch {}
+        setPrivateButton();
+        state.signature = '';
+        while (busy) await new Promise((r) => setTimeout(r, 50));
+        load(true);
+      };
 
       async function load(force) {
         if (busy) return;
         busy = true;
         try {
-          const res = await fetch('/api/graph', { cache: 'no-store' });
+          const res = await fetch(state.showPrivate ? '/api/graph?private=1' : '/api/graph', { cache: 'no-store' });
           if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
           const data = await res.json();
           $('error').hidden = true;
