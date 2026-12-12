@@ -13,7 +13,7 @@ import * as nodeModule from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cellKey, dumpOf, inspectorView, type InspectorCapture } from './capture.mts';
-import { dnaNames, networkGraph, roleGraph, type CellDump } from './graph.mts';
+import { dnaNames, networkGraph, roleGraph, type CellDump, type GraphOptions } from './graph.mts';
 import { zomeTypes, type ZomeTypes } from './types.mts';
 import { configOf, genericAdapter, type InspectorAdapter, type InspectorConfig } from './adapter.mts';
 
@@ -90,16 +90,20 @@ export type GraphState = {
   summary: ReturnType<typeof inspectorView>;
   network: ReturnType<typeof networkGraph>;
   roles: Record<string, ReturnType<typeof roleGraph>>;
+  /** Whether private entries' content is in `roles`. False unless the request asked for it (`/api/graph?private=1`). */
+  showPrivate: boolean;
 };
 
 /**
  * The graph page's data from a capture: the network of cells, then one record
  * graph per DNA (per DHT), named by role or, for a clone, by clone id
  * (`dnaNames`). `typesOf` reads a DNA's zome types from one of its cells.
+ * Private entries come without their content unless `options.showPrivate`.
  */
 export async function graphFromCapture(
   c: InspectorCapture,
-  typesOf: (role: string, cellId: unknown, dnaHash: string) => Promise<ZomeTypes>
+  typesOf: (role: string, cellId: unknown, dnaHash: string) => Promise<ZomeTypes>,
+  options: GraphOptions = {}
 ): Promise<GraphState> {
   const cells = c.apps.flatMap((app) =>
     Object.entries(app.cell_info).flatMap(([role, infos]) =>
@@ -125,15 +129,15 @@ export async function graphFromCapture(
   for (const [dnaHash, name] of names) {
     const ofDna = cells.filter((x) => x.dnaHash === dnaHash);
     const { role, cloneId } = ofDna[0];
-    roles[name] = roleGraph(name, ofDna, await typesOf(role, ofDna[0].cellId, dnaHash), { baseRole: role, cloneId });
+    roles[name] = roleGraph(name, ofDna, await typesOf(role, ofDna[0].cellId, dnaHash), { baseRole: role, cloneId }, options);
   }
-  return { summary: inspectorView(c), network: networkGraph(cells), roles };
+  return { summary: inspectorView(c), network: networkGraph(cells), roles, showPrivate: options.showPrivate === true };
 }
 
 /** The graph page's data, read from the conductors. */
-async function graphState(admins: AdminWebsocket[], adapter: InspectorAdapter): Promise<GraphState> {
+async function graphState(admins: AdminWebsocket[], adapter: InspectorAdapter, options: GraphOptions): Promise<GraphState> {
   const c = await capture(admins);
-  return graphFromCapture(c, (_role, cellId, dnaHash) => typesFor(admins[0], dnaHash, cellId, adapter));
+  return graphFromCapture(c, (_role, cellId, dnaHash) => typesFor(admins[0], dnaHash, cellId, adapter), options);
 }
 
 /**
@@ -156,15 +160,16 @@ export function serveInspector(sources: ConductorSource[], port: number, adapter
         return ws;
       })
     );
-  return serveGraph(() => admins().then((a) => graphState(a, adapter)), port, configOf(adapter));
+  return serveGraph((options) => admins().then((a) => graphState(a, adapter, options)), port, configOf(adapter));
 }
 
 /**
  * The HTTP side alone: serves the page, the view module and the graph library,
  * and answers `/api/graph` with whatever `readGraph` returns. Live mode reads
  * conductors; demo mode (demo.mts) returns a bundled capture.
+ * `/api/graph` leaves private entries' content out; `/api/graph?private=1` asks for it.
  */
-export function serveGraph(readGraph: () => Promise<GraphState>, port: number, config: InspectorConfig): Server {
+export function serveGraph(readGraph: (options: GraphOptions) => Promise<GraphState>, port: number, config: InspectorConfig): Server {
   // The page's pure view logic. Built (dist), it is plain JavaScript next to this module and is served as it is;
   // from a checkout it is TypeScript, served with its types stripped by Node itself (node:module, Node 22.13+).
   const viewModule = () => {
@@ -179,12 +184,14 @@ export function serveGraph(readGraph: () => Promise<GraphState>, port: number, c
   const send = (res: ServerResponse, type: string, body: string | Buffer) =>
     res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(body);
   const server = createHttpServer((req, res) => {
-    if (req.url === '/' || req.url === '/index.html') return send(res, 'text/html; charset=utf-8', page());
-    if (req.url === '/vendor/cytoscape.min.js') return send(res, 'text/javascript', readFileSync(CYTOSCAPE));
-    if (req.url === '/inspector-view.js') return send(res, 'text/javascript', viewModule());
-    if (req.url === '/api/config') return send(res, 'application/json', JSON.stringify(config));
-    if (req.url === '/api/graph') {
-      readGraph()
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    const path = url.pathname;
+    if (path === '/' || path === '/index.html') return send(res, 'text/html; charset=utf-8', page());
+    if (path === '/vendor/cytoscape.min.js') return send(res, 'text/javascript', readFileSync(CYTOSCAPE));
+    if (path === '/inspector-view.js') return send(res, 'text/javascript', viewModule());
+    if (path === '/api/config') return send(res, 'application/json', JSON.stringify(config));
+    if (path === '/api/graph') {
+      readGraph({ showPrivate: url.searchParams.get('private') === '1' })
         .then((g) => send(res, 'application/json', JSON.stringify(g)))
         .catch((e) => res.writeHead(502).end(e instanceof Error ? e.message : String(e)));
       return;

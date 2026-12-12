@@ -43,8 +43,10 @@ export type GraphNode = {
   createdAt: string;
   /** Oldest first; the first is the Create. */
   revisions: Revision[];
-  /** The latest revision's entry, decoded, hashes as base64 strings. */
+  /** The latest revision's entry, decoded, hashes as base64 strings. Null for a private entry unless the graph was asked to show private entries. */
   entry: unknown;
+  /** The entry is private (see `isPrivateEntryType`). Hidden unless the graph shows private entries: no `entry`, no label, no edges read from its fields. */
+  private: boolean;
   deleted: boolean;
   /** The Create action, as it was recorded. */
   header: { seq: number; timestamp: string; type: string };
@@ -67,7 +69,26 @@ export type ChainAction = {
   hash: string;
   /** The graph node this action made or changed, if any. */
   nodeId: string | null;
+  /** The action's entry is private. */
+  private: boolean;
 };
+
+/** What `roleGraph` is asked for. */
+export type GraphOptions = {
+  /** Include the content of private entries. Off by default: `dumpFullState` returns them for their author's own cell, and a page or screenshot would carry them. */
+  showPrivate?: boolean;
+};
+
+/**
+ * Whether an action's `entry_type` is private: an app entry whose type is declared
+ * `visibility = "private"`, or a system entry that is private by nature (a capability
+ * grant holds its secret, a claim holds the secret it was given).
+ */
+export function isPrivateEntryType(entryType: unknown): boolean {
+  if (typeof entryType === 'string') return entryType === 'CapGrant' || entryType === 'CapClaim';
+  const app = (entryType as { App?: { visibility?: unknown } } | null | undefined)?.App;
+  return typeof app?.visibility === 'string' && app.visibility.toLowerCase() === 'private';
+}
 
 export type RoleGraph = {
   /** This graph's name: the role, or the clone id of a cloned DNA. */
@@ -188,7 +209,8 @@ export function validationIndex(cells: CellDump[]): Map<string, Validation> {
  * chain is read from its own cell; the members share one network, so together
  * they hold every record the inspector can show.
  */
-export function roleGraph(role: string, cells: Array<{ agentKey: Bytes; dump: CellDump }>, types: ZomeTypes, origin: { baseRole?: string; cloneId?: string | null } = {}): RoleGraph {
+export function roleGraph(role: string, cells: Array<{ agentKey: Bytes; dump: CellDump }>, types: ZomeTypes, origin: { baseRole?: string; cloneId?: string | null } = {}, options: GraphOptions = {}): RoleGraph {
+  const showPrivate = options.showPrivate === true;
   const validation = validationIndex(cells.map((c) => c.dump));
   const nodes = new Map<string, GraphNode>();
   const alias = new Map<string, string>(); // action or entry hash -> node id
@@ -223,7 +245,7 @@ export function roleGraph(role: string, cells: Array<{ agentKey: Bytes; dump: Ce
       if (!nodes.has(id)) {
         nodes.set(id, {
           id, kind: 'agent', entryType: 'Agent', label: `${author.slice(0, 9)}…`, author, createdAt: rev.at,
-          revisions: [rev], entry: null, deleted: false, header: { seq: header.action_seq, timestamp: rev.at, type: 'Create' }
+          revisions: [rev], entry: null, private: false, deleted: false, header: { seq: header.action_seq, timestamp: rev.at, type: 'Create' }
         });
         agentByCore.set(kitsuneAgent(header.author), id);
       }
@@ -232,9 +254,11 @@ export function roleGraph(role: string, cells: Array<{ agentKey: Bytes; dump: Ce
     }
     const entry = decodeEntry(record);
     if (entry === null) continue; // a system entry such as a CapGrant: not part of the app's data
+    const isPrivate = isPrivateEntryType(data.entry_type);
+    const hidden = isPrivate && !showPrivate;
     nodes.set(hash, {
-      id: hash, kind: 'entry', entryType: entryTypeOf(data) ?? 'Entry', label: labelOf(entry), author,
-      createdAt: rev.at, revisions: [rev], entry: readable(entry), deleted: false,
+      id: hash, kind: 'entry', entryType: entryTypeOf(data) ?? 'Entry', label: hidden ? '' : labelOf(entry), author,
+      createdAt: rev.at, revisions: [rev], entry: hidden ? null : readable(entry), private: isPrivate, deleted: false,
       header: { seq: header.action_seq, timestamp: rev.at, type: 'Create' }
     });
     alias.set(hash, hash);
@@ -262,7 +286,7 @@ export function roleGraph(role: string, cells: Array<{ agentKey: Bytes; dump: Ce
     if (isHash(data.entry_hash)) alias.set(b64(data.entry_hash), node.id);
     node.revisions.push({ hash, at: iso(header.timestamp), author: b64(header.author), validation: stateOf(record) });
     const entry = decodeEntry(record);
-    if (entry !== null) {
+    if (entry !== null && !(node.private && !showPrivate)) {
       node.entry = readable(entry);
       node.label = labelOf(entry) || node.label;
     }
@@ -270,6 +294,7 @@ export function roleGraph(role: string, cells: Array<{ agentKey: Bytes; dump: Ce
   // Pass 3: edges from entry fields, then from links.
   for (const node of nodes.values()) {
     if (node.kind !== 'entry') continue;
+    if (node.private && !showPrivate) continue; // what a private entry points at is part of its content
     const raw = all.find(({ record }) => b64(record.action_address) === node.revisions[node.revisions.length - 1].hash);
     const entry = raw ? decodeEntry(raw.record) : null;
     for (const { field, hash } of hashFields(entry)) {
@@ -309,6 +334,7 @@ export function roleGraph(role: string, cells: Array<{ agentKey: Bytes; dump: Ce
         entryType: entryTypeOf(r.action.data),
         at: iso(r.action.header.timestamp),
         hash: b64(r.action_address),
+        private: isPrivateEntryType(r.action.data.entry_type),
         nodeId:
           alias.get(b64(r.action_address)) ??
           linkEdges.get(b64(r.action_address))?.split('|')[0] ??
