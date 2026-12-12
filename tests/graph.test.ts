@@ -25,6 +25,8 @@ const fixture = JSON.parse(
   cells: Record<string, CellDump>;
 };
 
+type CellInfoApp = { cell_info: Record<string, Array<{ value: { cell_id?: [Uint8Array, Uint8Array] } }>> };
+
 const roZomes = [
   'administration_integrity', 'offers_integrity', 'requests_integrity', 'service_types_integrity',
   'users_organizations_integrity', 'mediums_of_exchange_integrity', 'exchanges_integrity'
@@ -131,7 +133,13 @@ describe('validation state', () => {
 describe('the network graph', () => {
   it("joins two members' cells of one role when each knows the other as a peer", () => {
     const cells = fixture.apps.flatMap((a) =>
-      ['requests_and_offers', 'hrea'].map((role) => ({ appId: a.installed_app_id, role, agentKey: a.agent_pub_key, dump: fixture.cells[`${a.installed_app_id}/${role}`] }))
+      ['requests_and_offers', 'hrea'].map((role) => ({
+        appId: a.installed_app_id,
+        role,
+        dnaHash: b64((a as unknown as CellInfoApp).cell_info[role][0].value.cell_id![0]),
+        agentKey: a.agent_pub_key,
+        dump: fixture.cells[`${a.installed_app_id}/${role}`]
+      }))
     );
     const net = networkGraph(cells);
     expect(net.nodes.length).toBe(4);

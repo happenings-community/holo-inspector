@@ -70,7 +70,12 @@ export type ChainAction = {
 };
 
 export type RoleGraph = {
+  /** This graph's name: the role, or the clone id of a cloned DNA. */
   role: string;
+  /** The role the DNA is installed under. */
+  baseRole: string;
+  /** The clone id, or null for a provisioned DNA. */
+  cloneId: string | null;
   nodes: GraphNode[];
   edges: GraphEdge[];
   /** Per agent key, that agent's own source chain in this DNA, newest first. */
@@ -179,11 +184,11 @@ export function validationIndex(cells: CellDump[]): Map<string, Validation> {
 }
 
 /**
- * One DNA's graph, from every local member's cell of that role. Each member's
+ * One DNA's graph, from every local member's cell of that DNA (a role's provisioned cells, or one clone's). Each member's
  * chain is read from its own cell; the members share one network, so together
  * they hold every record the inspector can show.
  */
-export function roleGraph(role: string, cells: Array<{ agentKey: Bytes; dump: CellDump }>, types: ZomeTypes): RoleGraph {
+export function roleGraph(role: string, cells: Array<{ agentKey: Bytes; dump: CellDump }>, types: ZomeTypes, origin: { baseRole?: string; cloneId?: string | null } = {}): RoleGraph {
   const validation = validationIndex(cells.map((c) => c.dump));
   const nodes = new Map<string, GraphNode>();
   const alias = new Map<string, string>(); // action or entry hash -> node id
@@ -310,23 +315,49 @@ export function roleGraph(role: string, cells: Array<{ agentKey: Bytes; dump: Ce
           null
       }));
   }
-  return { role, nodes: [...nodes.values()], edges: [...edges.values()], chains };
+  return { role, baseRole: origin.baseRole ?? role, cloneId: origin.cloneId ?? null, nodes: [...nodes.values()], edges: [...edges.values()], chains };
+}
+
+/** A cell as the network and record graphs read it. */
+export type GraphCell = { appId: string; role: string; cloneId?: string | null; dnaHash: string; agentKey: Bytes; dump: CellDump };
+
+/**
+ * The name of each DHT (DNA hash) among these cells: the role for a provisioned
+ * cell, the clone id (`group.0`) for a clone. Two DNAs that would share a name
+ * (clones of equal id in different networks) get the start of their hash too.
+ */
+export function dnaNames(cells: Array<Pick<GraphCell, 'role' | 'cloneId' | 'dnaHash'>>): Map<string, string> {
+  const byHash = new Map<string, string>();
+  for (const c of cells) if (!byHash.has(c.dnaHash)) byHash.set(c.dnaHash, c.cloneId ?? c.role);
+  const count = new Map<string, number>();
+  for (const name of byHash.values()) count.set(name, (count.get(name) ?? 0) + 1);
+  return new Map([...byHash].map(([hash, name]) => [hash, count.get(name)! > 1 ? `${name} #${hash.slice(5, 11)}` : name]));
 }
 
 export type NetworkGraph = {
-  nodes: Array<{ id: string; appId: string; role: string; agentKey: string }>;
+  nodes: Array<{ id: string; appId: string; role: string; cloneId: string | null; dnaHash: string; /** Its record graph's key, see `dnaNames`. */ graph: string; agentKey: string }>;
   edges: Array<{ id: string; source: string; target: string; kind: 'knows' | 'connected' }>;
 };
 
-/** Cells as nodes; an edge where a cell knows another member's cell of the same role as a peer. */
-export function networkGraph(cells: Array<{ appId: string; role: string; agentKey: Bytes; dump: CellDump }>): NetworkGraph {
-  const nodes = cells.map((c) => ({ id: `${c.appId}/${c.role}`, appId: c.appId, role: c.role, agentKey: b64(c.agentKey) }));
-  const byAgent = new Map(cells.map((c) => [`${c.role}|${kitsuneAgent(c.agentKey)}`, `${c.appId}/${c.role}`]));
+/** Cells as nodes; an edge where a cell knows another member's cell of the same DNA (the same DHT) as a peer. */
+export function networkGraph(cells: GraphCell[]): NetworkGraph {
+  const names = dnaNames(cells);
+  const idOf = (c: GraphCell) => `${c.appId}/${c.role}/${c.cloneId ?? 'provisioned'}`;
+  const nodes = cells.map((c) => ({
+    id: idOf(c),
+    appId: c.appId,
+    role: c.role,
+    cloneId: c.cloneId ?? null,
+    dnaHash: c.dnaHash,
+    graph: names.get(c.dnaHash)!,
+    agentKey: b64(c.agentKey)
+  }));
+  const byAgent = new Map(cells.map((c) => [`${c.dnaHash}|${kitsuneAgent(c.agentKey)}`, idOf(c)]));
   const edges: NetworkGraph['edges'] = [];
   for (const c of cells) {
-    const id = `${c.appId}/${c.role}`;
+    const id = idOf(c);
     for (const peer of c.dump.peer_dump?.peers ?? []) {
-      const target = byAgent.get(`${c.role}|${peer.kitsune_agent}`);
+      const target = byAgent.get(`${c.dnaHash}|${peer.kitsune_agent}`);
       if (target && target !== id) edges.push({ id: `${id}>${target}`, source: id, target, kind: 'knows' });
     }
   }

@@ -13,15 +13,28 @@ import { encodeHashToBase64 } from '@holochain/client';
 
 type Bytes = Uint8Array;
 
+/** One entry of an app's `cell_info[role]`; a clone carries its `clone_id`. */
+export type CellInfo = { type: string; value: { cell_id?: [Bytes, Bytes]; clone_id?: string } };
+
+/** The key of a cell's dump in `InspectorCapture.cells`: a role's provisioned cell and each clone of it are different cells. */
+export function cellKey(appId: string, role: string, info: CellInfo): string {
+  return `${appId}/${role}/${info.value.clone_id ?? (info.type === 'cloned' ? 'cloned' : 'provisioned')}`;
+}
+
+/** A cell's dump. A capture taken before clones were keyed holds `${appId}/${role}` and is read as the provisioned cell. */
+export function dumpOf(capture: Pick<InspectorCapture, 'cells'>, appId: string, role: string, info: CellInfo): FullStateDump | undefined {
+  return capture.cells[cellKey(appId, role, info)] ?? (info.type === 'provisioned' ? capture.cells[`${appId}/${role}`] : undefined);
+}
+
 /** What the server reads from the admin API, as the client returns it. */
 export type InspectorCapture = {
   apps: Array<{
     installed_app_id: string;
     agent_pub_key: Bytes;
     status: { type: string };
-    cell_info: Record<string, Array<{ type: string; value: { cell_id?: [Bytes, Bytes] } }>>;
+    cell_info: Record<string, Array<CellInfo>>;
   }>;
-  /** Keyed `${installed_app_id}/${role}`. */
+  /** Keyed by `cellKey`: `${installed_app_id}/${role}/${clone_id | 'provisioned'}`. */
   cells: Record<string, FullStateDump>;
   network: {
     transport_stats: {
@@ -56,6 +69,8 @@ export type ActionView = {
 
 export type CellView = {
   role: string;
+  /** The clone id (`group.0`), or null for a provisioned cell. */
+  cloneId: string | null;
   dnaHash: string;
   chainLength: number;
   publishedOps: number;
@@ -114,7 +129,7 @@ export function actionView(record: { action_address: Bytes; action: ActionDump }
   };
 }
 
-export function cellView(role: string, dnaHash: Bytes, dump: FullStateDump): CellView {
+export function cellView(role: string, dnaHash: Bytes, dump: FullStateDump, cloneId: string | null = null): CellView {
   const records = dump.source_chain_dump.records;
   const integratedByKind: Record<string, number> = {};
   for (const op of dump.integration_dump.integrated) {
@@ -123,6 +138,7 @@ export function cellView(role: string, dnaHash: Bytes, dump: FullStateDump): Cel
   }
   return {
     role,
+    cloneId,
     dnaHash: encodeHashToBase64(dnaHash),
     chainLength: records.length,
     publishedOps: dump.source_chain_dump.published_ops_count,
@@ -157,8 +173,8 @@ export function inspectorView(capture: InspectorCapture): InspectorView {
       cells: Object.entries(app.cell_info).flatMap(([role, infos]) =>
         infos.flatMap((info) => {
           const cellId = info.value.cell_id;
-          const dump = capture.cells[`${app.installed_app_id}/${role}`];
-          return cellId && dump ? [cellView(role, cellId[0], dump)] : [];
+          const dump = dumpOf(capture, app.installed_app_id, role, info);
+          return cellId && dump ? [cellView(role, cellId[0], dump, info.value.clone_id ?? null)] : [];
         })
       )
     }))

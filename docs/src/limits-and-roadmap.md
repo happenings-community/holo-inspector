@@ -2,13 +2,13 @@
 
 ## Limits today
 
-### Clone cells are keyed by app and role
+### How clones show
 
-The inspector keys each cell by `<app id>/<role>` (`capture` in `src/server.mts`).
-Two clones of the same role in the same app therefore overwrite each other, and the network view shows one node for them.
-A hApp that clones cells on demand, such as Nondominium with its `group` and `ndo` roles, loses its clones in the view.
-The fix is to key a cell by its cell id and keep the clone id as a label, with a test on a capture holding two clones of one role.
-That is the first thing a Nondominium trial needs, and it is not done.
+The inspector keys each cell by `<app id>/<role>/<clone id>`, or `<app id>/<role>/provisioned` for a provisioned cell, so a role's provisioned cell and each of its clones are separate cells.
+In the network view each is its own node, and an edge links two cells only when they share a DNA hash, so cells of different DHTs never connect.
+The DNA selector lists one record graph per DNA hash: the role for a provisioned cell, the clone id (`group.0`, `group.1`) for a clone, shown as `<role label> · <clone id>`.
+Two DNAs that would get the same name, clones of equal id in different networks, also get the start of their hash.
+A capture taken before this change, with `<app id>/<role>` keys, is read as the provisioned cell.
 
 ### Type names need source access or an adapter
 
@@ -37,9 +37,9 @@ The CLI runs under Node.
 `@holochain/client`'s `AdminWebsocket` handshake fails under Bun with "Expected 101", so the command cannot run under Bun until that is fixed upstream.
 Bun is fine for installing and for the tests.
 
-### Types are read once per role
+### Types are read once per DNA
 
-The type names of a role are read from its first cell and kept for the life of the process, because the DNAs do not change while a stack runs.
+The type names of a DNA are read from its first cell and kept for the life of the process, because the DNAs do not change while a stack runs.
 Restart the inspector after changing a DNA.
 
 ### Not published yet

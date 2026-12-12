@@ -6,14 +6,14 @@
  * Runs under Node, not Bun: @holochain/client's AdminWebsocket handshake fails
  * under Bun ("Expected 101").
  */
-import { AdminWebsocket } from '@holochain/client';
+import { AdminWebsocket, encodeHashToBase64 } from '@holochain/client';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer as createHttpServer, type Server, type ServerResponse } from 'node:http';
 import * as nodeModule from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inspectorView, type InspectorCapture } from './capture.mts';
-import { networkGraph, roleGraph, type CellDump } from './graph.mts';
+import { cellKey, dumpOf, inspectorView, type InspectorCapture } from './capture.mts';
+import { dnaNames, networkGraph, roleGraph, type CellDump } from './graph.mts';
 import { zomeTypes, type ZomeTypes } from './types.mts';
 import { configOf, genericAdapter, type InspectorAdapter, type InspectorConfig } from './adapter.mts';
 
@@ -62,7 +62,7 @@ async function capture(admins: AdminWebsocket[]): Promise<InspectorCapture> {
       for (const [role, infos] of Object.entries(app.cell_info)) {
         for (const info of infos) {
           if (info.type !== 'provisioned' && info.type !== 'cloned') continue;
-          cells[`${appId}/${role}`] = (await admin.dumpFullState({
+          cells[cellKey(appId, role, info)] = (await admin.dumpFullState({
             cell_id: info.value.cell_id
           })) as unknown as InspectorCapture['cells'][string];
         }
@@ -73,15 +73,15 @@ async function capture(admins: AdminWebsocket[]): Promise<InspectorCapture> {
   return { apps, cells, network: mergeNetworks(networks), takenAt: Date.now() };
 }
 
-/** Per role, its integrity zomes' type names, read once: the DNAs do not change while the stack runs. */
-const typesByRole = new Map<string, ZomeTypes>();
-async function typesFor(admin: AdminWebsocket, role: string, cellId: unknown, adapter: InspectorAdapter): Promise<ZomeTypes> {
-  const known = typesByRole.get(role);
+/** Per DNA hash, its integrity zomes' type names, read once: the DNAs do not change while the stack runs. Clones of a role each have their own hash. */
+const typesByDna = new Map<string, ZomeTypes>();
+async function typesFor(admin: AdminWebsocket, dnaHash: string, cellId: unknown, adapter: InspectorAdapter): Promise<ZomeTypes> {
+  const known = typesByDna.get(dnaHash);
   if (known) return known;
   // The zome names and their order come from the conductor; only their type names come from the adapter.
   const def = (await admin.getDnaDefinition(cellId as never)) as unknown as { integrity_zomes: Array<[string, unknown]> };
   const types = zomeTypes(def.integrity_zomes.map(([name]) => name), adapter.zomeNames);
-  typesByRole.set(role, types);
+  typesByDna.set(dnaHash, types);
   return types;
 }
 
@@ -92,28 +92,40 @@ export type GraphState = {
   roles: Record<string, ReturnType<typeof roleGraph>>;
 };
 
-/** The graph page's data from a capture: the network of cells, then one record graph per DNA. */
+/**
+ * The graph page's data from a capture: the network of cells, then one record
+ * graph per DNA (per DHT), named by role or, for a clone, by clone id
+ * (`dnaNames`). `typesOf` reads a DNA's zome types from one of its cells.
+ */
 export async function graphFromCapture(
   c: InspectorCapture,
-  typesOf: (role: string, cellId: unknown) => Promise<ZomeTypes>
+  typesOf: (role: string, cellId: unknown, dnaHash: string) => Promise<ZomeTypes>
 ): Promise<GraphState> {
   const cells = c.apps.flatMap((app) =>
     Object.entries(app.cell_info).flatMap(([role, infos]) =>
-      infos
-        .filter((i) => i.value.cell_id && c.cells[`${app.installed_app_id}/${role}`])
-        .map((i) => ({
-          appId: app.installed_app_id,
-          role,
-          cellId: i.value.cell_id!,
-          agentKey: app.agent_pub_key,
-          dump: c.cells[`${app.installed_app_id}/${role}`] as unknown as CellDump
-        }))
+      infos.flatMap((i) => {
+        const dump = dumpOf(c, app.installed_app_id, role, i);
+        if (!i.value.cell_id || !dump) return [];
+        return [
+          {
+            appId: app.installed_app_id,
+            role,
+            cloneId: i.value.clone_id ?? null,
+            dnaHash: encodeHashToBase64(i.value.cell_id[0]),
+            cellId: i.value.cell_id,
+            agentKey: app.agent_pub_key,
+            dump: dump as unknown as CellDump
+          }
+        ];
+      })
     )
   );
+  const names = dnaNames(cells);
   const roles: GraphState['roles'] = {};
-  for (const role of [...new Set(cells.map((x) => x.role))]) {
-    const ofRole = cells.filter((x) => x.role === role);
-    roles[role] = roleGraph(role, ofRole, await typesOf(role, ofRole[0].cellId));
+  for (const [dnaHash, name] of names) {
+    const ofDna = cells.filter((x) => x.dnaHash === dnaHash);
+    const { role, cloneId } = ofDna[0];
+    roles[name] = roleGraph(name, ofDna, await typesOf(role, ofDna[0].cellId, dnaHash), { baseRole: role, cloneId });
   }
   return { summary: inspectorView(c), network: networkGraph(cells), roles };
 }
@@ -121,7 +133,7 @@ export async function graphFromCapture(
 /** The graph page's data, read from the conductors. */
 async function graphState(admins: AdminWebsocket[], adapter: InspectorAdapter): Promise<GraphState> {
   const c = await capture(admins);
-  return graphFromCapture(c, (role, cellId) => typesFor(admins[0], role, cellId, adapter));
+  return graphFromCapture(c, (_role, cellId, dnaHash) => typesFor(admins[0], dnaHash, cellId, adapter));
 }
 
 /**

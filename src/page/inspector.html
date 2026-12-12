@@ -106,7 +106,7 @@
     <div class="err" id="error" hidden></div>
     <main>
       <section>
-        <h2>Network <span class="meta">cells by role; edges: peers each cell holds in its peer store</span></h2>
+        <h2>Network <span class="meta">cells by role, clones by clone id; edges: peers each cell holds in its peer store</span></h2>
         <div id="net"></div>
         <div id="netinfo"></div>
         <h2>Source chain <span class="meta" id="chainwho">select a cell</span></h2>
@@ -190,8 +190,14 @@
 
       // ---- Network view -------------------------------------------------
       const ROLE_FALLBACK = ['--accent', '--sky', '--gold', '--ok'];
-      const roleColour = (role) => config.roles[role]?.colour ?? css(ROLE_FALLBACK[Math.max(0, Object.keys(state.data?.roles ?? {}).sort().indexOf(role)) % ROLE_FALLBACK.length]);
-      const roleName = (role) => config.roles[role]?.label ?? role;
+      // `role` is a record graph's name: a role, or the clone id (`group.0`) of a cloned DNA. Colours and labels come from the role it was installed under.
+      const baseRole = (role) => state.data?.roles[role]?.baseRole ?? role;
+      const roleColour = (role) => config.roles[baseRole(role)]?.colour ?? css(ROLE_FALLBACK[Math.max(0, [...new Set(Object.values(state.data?.roles ?? {}).map((g) => g.baseRole))].sort().indexOf(baseRole(role))) % ROLE_FALLBACK.length]);
+      const roleName = (role) => {
+        const g = state.data?.roles[role];
+        const label = config.roles[baseRole(role)]?.label ?? baseRole(role);
+        return g?.cloneId ? `${label} · ${g.cloneId}` : role === baseRole(role) ? label : `${label} · ${role}`;
+      };
       const netStyle = () => [
         { selector: 'node', style: { 'background-color': (n) => roleColour(n.data('role')), label: 'data(label)', color: css('--ink'), 'font-size': 10, 'text-valign': 'bottom', 'text-margin-y': 4, width: 22, height: 22, 'text-wrap': 'wrap', 'text-background-color': css('--panel'), 'text-background-opacity': 0.9, 'text-background-padding': 2 } },
         { selector: 'node:selected', style: { 'border-width': 3, 'border-color': css('--gold') } },
@@ -219,7 +225,7 @@
         const ids = network.nodes.map((n) => n.id).join(',') + '|' + network.edges.map((e) => e.id).join(',');
         if (net.scratch('ids') !== ids) {
           net.elements().remove();
-          net.add(network.nodes.map((n) => ({ data: { id: n.id, role: n.role, label: `${memberOf(n.agentKey) ?? n.appId} · ${roleName(n.role)}` } })));
+          net.add(network.nodes.map((n) => ({ data: { id: n.id, role: n.graph, label: `${memberOf(n.agentKey) ?? n.appId} · ${roleName(n.graph)}` } })));
           net.add(network.edges.map((e) => ({ data: { id: e.id, source: e.source, target: e.target } })));
           net.layout({ name: 'circle', padding: 24, sort: (a, b) => (a.data('role') + a.id()).localeCompare(b.data('role') + b.id()) }).run();
           net.scratch('ids', ids);
@@ -240,7 +246,7 @@
         state.selectedCell = id;
         net.$(':selected').unselect(); net.$id(id).select();
         state.chainAgent = node.agentKey;
-        if (state.role !== node.role) { state.role = node.role; $('role').value = node.role; renderGraph(true); } else applyFilters();
+        if (state.role !== node.graph) { state.role = node.graph; $('role').value = node.graph; renderGraph(true); } else applyFilters();
         renderChain();
       }
 
@@ -645,14 +651,14 @@
       // ---- Controls -----------------------------------------------------
       $('role').onchange = (e) => {
         state.role = e.target.value; state.selected = null; state.expanded.clear(); state.focus = [];
-        const cell = state.data.network.nodes.find((n) => n.role === state.role && n.agentKey === (state.chainAgent || state.author));
+        const cell = state.data.network.nodes.find((n) => n.graph === state.role && n.agentKey === (state.chainAgent || state.author));
         state.selectedCell = cell?.id ?? null; net.$(':selected').unselect(); if (cell) net.$id(cell.id).select();
         renderGraph(true); renderChain();
       };
       $('author').onchange = (e) => {
         state.author = e.target.value;
         if (state.author) state.chainAgent = state.author;
-        const cell = state.data.network.nodes.find((n) => n.agentKey === state.author && n.role === state.role);
+        const cell = state.data.network.nodes.find((n) => n.agentKey === state.author && n.graph === state.role);
         state.selectedCell = cell?.id ?? null; net.$(':selected').unselect(); if (cell) net.$id(cell.id).select();
         applyFilters(); renderChain();
         autoFit('author');
