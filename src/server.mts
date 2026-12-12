@@ -14,6 +14,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cellKey, dumpOf, inspectorView, type InspectorCapture } from './capture.mts';
 import { dnaNames, networkGraph, roleGraph, type CellDump, type GraphOptions } from './graph.mts';
+import { topology } from './topology.mts';
 import { zomeTypes, type ZomeTypes } from './types.mts';
 import { configOf, genericAdapter, type InspectorAdapter, type InspectorConfig } from './adapter.mts';
 
@@ -58,7 +59,7 @@ async function capture(admins: AdminWebsocket[]): Promise<InspectorCapture> {
   for (const [i, admin] of admins.entries()) {
     for (const app of await admin.listApps({})) {
       const appId = memberAppId(app.installed_app_id, i, admins.length);
-      apps.push({ ...(app as unknown as InspectorCapture['apps'][number]), installed_app_id: appId });
+      apps.push({ ...(app as unknown as InspectorCapture['apps'][number]), installed_app_id: appId, conductor: i + 1 });
       for (const [role, infos] of Object.entries(app.cell_info)) {
         for (const info of infos) {
           if (info.type !== 'provisioned' && info.type !== 'cloned') continue;
@@ -89,6 +90,8 @@ async function typesFor(admin: AdminWebsocket, dnaHash: string, cellId: unknown,
 export type GraphState = {
   summary: ReturnType<typeof inspectorView>;
   network: ReturnType<typeof networkGraph>;
+  /** Conductors, apps, cells and DHT spaces, from the apps alone. */
+  topology: ReturnType<typeof topology>;
   roles: Record<string, ReturnType<typeof roleGraph>>;
   /** Whether private entries' content is in `roles`. False unless the request asked for it (`/api/graph?private=1`). */
   showPrivate: boolean;
@@ -131,7 +134,7 @@ export async function graphFromCapture(
     const { role, cloneId } = ofDna[0];
     roles[name] = roleGraph(name, ofDna, await typesOf(role, ofDna[0].cellId, dnaHash), { baseRole: role, cloneId }, options);
   }
-  return { summary: inspectorView(c), network: networkGraph(cells), roles, showPrivate: options.showPrivate === true };
+  return { summary: inspectorView(c), network: networkGraph(cells), topology: topology(c), roles, showPrivate: options.showPrivate === true };
 }
 
 /** The graph page's data, read from the conductors. */

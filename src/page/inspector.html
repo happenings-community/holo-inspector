@@ -27,7 +27,7 @@
       * { box-sizing: border-box; }
       html, body { height: 100%; }
       body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.45 system-ui, sans-serif; display: flex; flex-direction: column; }
-      header { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+      header { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
       header h1 { font-size: 15px; margin: 0; color: var(--accent); }
       .meta { color: var(--muted); }
       .spacer { flex: 1; }
@@ -92,6 +92,26 @@
       .k { color: var(--accent); } .s { color: var(--ok); } .n { color: var(--sky); } .h { color: var(--gold); }
       .err { color: var(--err); padding: 8px 16px; }
       a.node-link { color: var(--accent); cursor: pointer; text-decoration: underline; }
+      /* The full-size Network view replaces the three columns while it is open. */
+      #netview { display: none; grid-column: 1 / -1; border-right: 0; }
+      main.netmode > section:not(#netview) { display: none; }
+      main.netmode > #netview { display: flex; }
+      #topowrap { flex: 1; min-height: 0; position: relative; }
+      #topo { position: absolute; inset: 0; outline: none; }
+      .nettip { position: absolute; z-index: 3; display: none; pointer-events: none; max-width: 420px; padding: 6px 10px; border-radius: 6px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); font-size: 13px; line-height: 1.45; white-space: pre-line; box-shadow: 0 2px 10px rgb(0 0 0 / .3); }
+      #netlegend { flex: none; border-top: 1px solid var(--line); background: var(--panel); padding: 6px 14px; font-size: 13px; }
+      #netlegend summary { cursor: pointer; color: var(--muted); }
+      #netlegend ul { list-style: none; margin: 6px 0 2px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 6px 20px; }
+      #netlegend li { display: flex; gap: 8px; align-items: flex-start; color: var(--ink); }
+      #netlegend li svg { flex: none; margin-top: 1px; }
+      #netempty { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: var(--muted); font-size: 14px; pointer-events: none; text-align: center; padding: 24px; }
+      .tabs { display: inline-flex; gap: 0; }
+      .tabs button { border-radius: 0; padding: 3px 10px; }
+      #opennet { margin-left: auto; white-space: nowrap; font-size: 11px; padding: 0 8px; text-transform: none; letter-spacing: 0; }
+      .tabs button:first-child { border-radius: 6px 0 0 6px; }
+      .tabs button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+      .toolbar .back { font-size: 14px; padding: 4px 12px; }
+      .toolbar input[type="search"].find { width: 260px; font-size: 14px; padding: 4px 8px; }
     </style>
   </head>
   <body>
@@ -101,6 +121,7 @@
       <span class="meta" id="taken">connecting…</span>
       <span class="meta" id="transport"></span>
       <span class="spacer"></span>
+      <span class="tabs" role="tablist" aria-label="View"><button id="tab-records" class="on" role="tab" aria-selected="true" title="The record graph, the source chain and the detail of a record">Records</button><button id="tab-network" role="tab" aria-selected="false" title="Every DHT space as a box, with the cells that join it (N)">Network</button></span>
       <button id="live" class="on" title="Refresh every 3 seconds, keeping the selection and the layout">Live</button>
       <button id="refresh">Refresh</button>
       <button id="theme" title="Light or dark">Theme</button>
@@ -108,7 +129,7 @@
     <div class="err" id="error" hidden></div>
     <main>
       <section>
-        <h2>Network <span class="meta">cells by role, clones by clone id; edges: peers each cell holds in its peer store</span></h2>
+        <h2>Network <span class="meta" title="Cells by role, clones by clone id; an edge is a peer a cell holds in its peer store">cells</span> <button id="opennet" title="Every DHT space as a box, full size">Full-size view</button></h2>
         <div id="net"></div>
         <div id="netinfo"></div>
         <h2>Source chain <span class="meta" id="chainwho">select a cell</span></h2>
@@ -156,6 +177,29 @@
       <section>
         <h2>Detail</h2>
         <div id="detail"><p class="none">Select a record, an agent or an edge.</p></div>
+      </section>
+      <section id="netview" aria-label="Network">
+        <div class="toolbar">
+          <button class="back" id="netback" title="Back to the records (Esc)">← Back to records</button>
+          <input type="search" class="find" id="netfind" placeholder="Find an app, role, clone or hash" aria-label="Find in the network" />
+          <button id="netfit" title="Fit every box to the view (F)">Fit</button>
+          <span class="spacer"></span>
+          <span class="meta" id="netcounts"></span>
+        </div>
+        <div id="topowrap">
+          <div id="topo"></div>
+          <div id="netempty">No cells yet: install an app and its DHT spaces appear here.</div>
+        </div>
+          <details id="netlegend">
+            <summary>Legend · keys</summary>
+            <ul>
+              <li><svg width="22" height="18"><rect x="1" y="1" width="20" height="16" rx="4" fill="currentColor" fill-opacity=".12" stroke="currentColor" stroke-width="2"/></svg><span><b>Box</b>: one DHT space, one DNA hash. Every cell inside shares that DHT. Title: the DNA's name, then its short hash and how many remote peers the local cells know there.</span></li>
+              <li><svg width="22" height="18"><rect x="1" y="3" width="20" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/></svg><span><b>Cell</b>: first line <b>[app id]</b> is the app it belongs to, second line the member and, for a clone, its clone id.</span></li>
+              <li><svg width="22" height="18"><rect x="1" y="3" width="20" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3"/></svg><span>Dashed: a disabled clone.</span></li>
+              <li><span><b>Colour</b>: from the DNA hash and its role. A role's clones are shades of one colour.</span></li>
+              <li><span>Hover: highlight a cell, its box and its peers; the rest dims. Click a cell or a box: open its records. Wheel: zoom. Drag: pan. F: fit. Esc: back.</span></li>
+            </ul>
+          </details>
       </section>
     </main>
     <script src="/vendor/cytoscape.min.js"></script>
@@ -253,6 +297,199 @@
         if (state.role !== node.graph) { state.role = node.graph; $('role').value = node.graph; renderGraph(true); } else applyFilters();
         renderChain();
       }
+
+      // ---- Full-size Network view: one box per DHT space ----------------
+      // Positions come from V.layoutSpaces (a grid per box, boxes packed in shelves), never a force layout:
+      // nothing overlaps and the same capture is the same picture. Colours: V.spaceColour. Tested in tests/topology.test.ts.
+      const NETSZ = V.NET;
+      const isDark = () => css('--bg') === '#141826';
+      const tone = (sp) => {
+        const c = V.spaceColour(sp), d = isDark();
+        const l = d ? 40 + (c.l - 30) * 0.6 : 20 + (c.l - 30) * 0.65;
+        return { line: `hsl(${c.h}, ${c.s}%, ${l}%)`, fill: `hsl(${c.h}, ${d ? 34 : 60}%, ${d ? 17 : 93}%)` };
+      };
+      const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+      const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+      const topoStyle = () => [
+        { selector: 'node[kind = "space"]', style: { shape: 'round-rectangle', 'background-color': 'data(line)', 'background-opacity': isDark() ? 0.18 : 0.1, 'border-width': 2.5, 'border-color': 'data(line)', padding: NETSZ.pad, 'compound-sizing-wrt-labels': 'exclude' } },
+        { selector: 'node[kind = "head"]', style: { shape: 'rectangle', 'background-opacity': 0, 'border-width': 0, width: 'data(w)', height: 'data(h)', label: 'data(label)', 'text-valign': 'center', 'text-halign': 'center', 'text-wrap': 'wrap', 'text-max-width': 224, 'font-size': 15, 'font-weight': 600, 'line-height': 1.3, color: css('--ink') } },
+        { selector: 'node[kind = "cell"]', style: { shape: 'round-rectangle', width: NETSZ.cellW, height: NETSZ.cellH, 'background-color': 'data(fill)', 'border-width': 2, 'border-color': 'data(line)', label: 'data(label)', 'text-valign': 'center', 'text-halign': 'center', 'text-wrap': 'wrap', 'text-max-width': NETSZ.cellW - 14, 'font-size': 14, 'line-height': 1.3, color: css('--ink') } },
+        { selector: 'node[kind = "cell"][?disabled]', style: { 'border-style': 'dashed', opacity: 0.8 } },
+        { selector: 'edge', style: { display: 'none', events: 'no', width: 3, 'line-color': css('--gold'), 'target-arrow-color': css('--gold'), 'target-arrow-shape': 'triangle', 'curve-style': 'bezier' } },
+        { selector: 'edge.peer', style: { display: 'element' } },
+        { selector: 'node[kind = "space"].on', style: { 'border-width': 5, 'background-opacity': isDark() ? 0.3 : 0.2 } },
+        { selector: 'node[kind = "cell"].sib', style: { 'border-width': 3.5 } },
+        { selector: 'node[kind = "cell"].focus', style: { 'border-width': 5, 'border-color': css('--gold') } },
+        { selector: 'node.match', style: { 'border-width': 5, 'border-color': css('--sky') } },
+        { selector: 'node.dim, edge.dim', style: { opacity: 0.4 } }
+      ];
+      const topo = cytoscape({ container: $('topo'), style: topoStyle(), minZoom: V.VIEW.minZoom, maxZoom: V.VIEW.maxZoom, boxSelectionEnabled: false, autoungrabify: true });
+      let topoManual = false;
+      naturalWheel(topo, $('topo'), () => { topoManual = true; });
+      topo.on('dragpan pinchzoom', () => { topoManual = true; });
+      const inNetView = () => document.querySelector('main').classList.contains('netmode');
+      // The boxes are packed toward the shape of the pane, so a wide pane gets a wide picture and the text stays large.
+      function layoutTopo() {
+        const t = state.data?.topology;
+        if (!t || topo.nodes().empty()) return;
+        const w = $('topo').clientWidth, h = $('topo').clientHeight;
+        const aspect = w > 0 && h > 0 ? Math.min(4, Math.max(0.6, w / h)) : undefined;
+        const lay = V.layoutSpaces(t.spaces.map((s) => ({ id: s.dnaHash, cells: s.cells })), aspect ? { aspect } : {});
+        topo.batch(() => {
+          for (const box of lay.boxes) {
+            topo.$id(`head:${box.id}`).data({ w: box.w - 2 * NETSZ.pad, h: NETSZ.head - NETSZ.pad }).position({ x: box.x, y: box.y - box.h / 2 + NETSZ.pad + (NETSZ.head - NETSZ.pad) / 2 });
+          }
+          for (const [id, p] of Object.entries(lay.cells)) topo.$id(id).position(p);
+        });
+        topo.scratch('aspect', aspect ?? 0);
+      }
+      function fitTopo() {
+        if (topo.nodes().empty()) return;
+        topo.resize();
+        const w = $('topo').clientWidth, h = $('topo').clientHeight;
+        if (w > 0 && h > 0 && Math.abs(w / h - (topo.scratch('aspect') || 0)) > 0.25 * (w / h)) layoutTopo();
+        topo.fit(topo.nodes(), 24);
+        if (topo.zoom() > 1.4) { topo.zoom(1.4); topo.center(); }
+        topoManual = false;
+      }
+      let topoFrame = 0;
+      new ResizeObserver(() => {
+        cancelAnimationFrame(topoFrame);
+        topoFrame = requestAnimationFrame(() => { if (!inNetView()) return; if (!topoManual) fitTopo(); else topo.resize(); });
+      }).observe($('topowrap'));
+
+      const spaceOf = (hash) => state.data.topology.spaces.find((s) => s.dnaHash === hash);
+      function renderTopology() {
+        const t = state.data.topology;
+        if (!t) return;
+        const members = state.data.summary.members.map((m) => m.agentKey);
+        const sig = JSON.stringify([t, members, state.data.network.edges.map((e) => e.id)]);
+        if (topo.scratch('sig') !== sig) {
+          const agentOf = new Map(t.apps.map((a) => [a.id, a.agentKey]));
+          const els = [];
+          for (const sp of t.spaces) {
+            const sid = `space:${sp.dnaHash}`;
+            els.push({ group: 'nodes', data: { id: sid, kind: 'space', hash: sp.dnaHash } });
+            els.push({ group: 'nodes', data: { id: `head:${sp.dnaHash}`, parent: sid, kind: 'head', hash: sp.dnaHash, w: 100, h: NETSZ.head - NETSZ.pad, label: `${clip(roleName(sp.name), 28)}\n${V.shortHash(sp.dnaHash)} · ${plural(sp.peers, 'peer')}` }, position: { x: 0, y: 0 } });
+          }
+          for (const c of t.cells) {
+            const member = memberOf(agentOf.get(c.appId));
+            const second = [member, c.cloneId, c.enabled ? null : 'disabled'].filter(Boolean).join(' · ') || roleName(spaceOf(c.dnaHash).name);
+            els.push({ group: 'nodes', data: { id: c.id, parent: `space:${c.dnaHash}`, kind: 'cell', hash: c.dnaHash, disabled: !c.enabled, label: `[${clip(c.appId, 24)}]\n${clip(second, 27)}` }, position: { x: 0, y: 0 } });
+          }
+          const ids = new Set(t.cells.map((c) => c.id));
+          for (const e of state.data.network.edges) if (ids.has(e.source) && ids.has(e.target)) els.push({ group: 'edges', data: { id: `peer:${e.id}`, source: e.source, target: e.target } });
+          topo.elements().remove();
+          topo.add(els);
+          topo.scratch('sig', sig);
+          paintTopo();
+          layoutTopo();
+          if (inNetView()) fitTopo();
+        }
+        topoCounts();
+        $('netempty').style.display = t.cells.length ? 'none' : 'flex';
+      }
+      // Colours depend on the theme, so they are set on the elements again when it changes.
+      function paintTopo() {
+        if (!state.data?.topology) return;
+        topo.style(topoStyle());
+        topo.batch(() => topo.nodes().forEach((n) => { const sp = spaceOf(n.data('hash')); if (sp) n.data(tone(sp)); }));
+      }
+      new MutationObserver(paintTopo).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintTopo);
+
+      // Hover or search: the focused cell, its box and its peers stay clear and the rest dims.
+      function topoCounts() {
+        const t = state.data.topology;
+        const shared = t.spaces.filter((s) => s.cells.length > 1).length;
+        $('netcounts').textContent = `${plural(t.conductors.length, 'conductor')} · ${plural(t.apps.length, 'app')} · ${plural(t.cells.length, 'cell')} · ${plural(t.spaces.length, 'DHT space')}${shared ? ` (${shared} shared)` : ''}`;
+      }
+      function applyFind() {
+        const q = $('netfind').value.trim().toLowerCase();
+        topo.elements().removeClass('match dim');
+        if (!q) { topoCounts(); return; }
+        const t = state.data.topology;
+        const hit = new Set();
+        for (const sp of t.spaces) {
+          const own = [sp.dnaHash, sp.name, sp.role, sp.cloneId ?? '', sp.networkSeed ?? ''].join(' ').toLowerCase().includes(q);
+          for (const c of t.cells.filter((x) => x.dnaHash === sp.dnaHash)) if (own || [c.id, c.appId, c.role, c.cloneId ?? ''].join(' ').toLowerCase().includes(q)) { hit.add(c.id); hit.add(`space:${sp.dnaHash}`); hit.add(`head:${sp.dnaHash}`); }
+        }
+        topo.nodes().forEach((n) => (hit.has(n.id()) ? (n.data('kind') === 'cell' ? n.addClass('match') : null) : n.addClass('dim')));
+        topo.edges().addClass('dim');
+        $('netcounts').textContent = `${t.cells.filter((c) => hit.has(c.id)).length} of ${plural(t.cells.length, 'cell')} match`;
+      }
+      function topoFocus(el) {
+        topo.elements().removeClass('dim focus sib on peer');
+        if (!el) { applyFind(); return; }
+        const hash = el.data('hash');
+        topo.nodes().filter((n) => n.data('hash') !== hash).addClass('dim');
+        topo.edges().addClass('dim');
+        topo.$id(`space:${hash}`).addClass('on');
+        if (el.data('kind') === 'cell') {
+          const f = V.cellFocus(el.id(), Object.fromEntries(state.data.topology.cells.map((c) => [c.id, c.dnaHash])), state.data.network.edges);
+          el.addClass('focus');
+          for (const id of f.sameSpace) topo.$id(id).addClass('sib');
+          topo.edges().filter((e) => e.source().id() === el.id()).removeClass('dim').addClass('peer');
+        }
+      }
+      const nettip = document.createElement('div');
+      nettip.className = 'nettip'; nettip.setAttribute('role', 'tooltip'); $('topowrap').appendChild(nettip);
+      function tipText(el) {
+        const t = state.data.topology, sp = spaceOf(el.data('hash'));
+        if (el.data('kind') === 'cell') {
+          const c = t.cells.find((x) => x.id === el.id());
+          const member = memberOf(t.apps.find((a) => a.id === c.appId)?.agentKey);
+          return [`${c.appId}${member ? ` (${member})` : ''}`, `${roleName(sp.name)}${c.cloneId ? ` · clone ${c.cloneId}` : ' · provisioned'}${c.enabled ? '' : ' · disabled'}`, `DNA hash ${sp.dnaHash}`, `Shares this DHT with ${plural(sp.cells.length - 1, 'other local cell')}`, 'Click: open its records'].join('\n');
+        }
+        return [`DHT space: ${roleName(sp.name)}`, `DNA hash ${sp.dnaHash}`, sp.networkSeed ? `Network seed ${sp.networkSeed}` : null, `${plural(sp.cells.length, 'local cell')} from ${plural(sp.apps.length, 'app')}: ${sp.apps.join(', ')}`, `${plural(sp.peers, 'remote peer')} known to the local cells`, 'Click: open its records'].filter(Boolean).join('\n');
+      }
+      // The tip follows the pointer, flips to its left near the right edge and stays inside the pane.
+      function placeTip(p) {
+        const w = $('topowrap').clientWidth, h = $('topowrap').clientHeight;
+        const x = p.x + 16 + nettip.offsetWidth > w ? p.x - 16 - nettip.offsetWidth : p.x + 16;
+        const y = p.y + 16 + nettip.offsetHeight > h ? p.y - 16 - nettip.offsetHeight : p.y + 16;
+        nettip.style.left = `${Math.max(6, x)}px`;
+        nettip.style.top = `${Math.max(6, y)}px`;
+      }
+      topo.on('mouseover', 'node', (e) => { topoFocus(e.target); nettip.textContent = tipText(e.target); nettip.style.display = 'block'; placeTip(e.renderedPosition ?? e.target.renderedPosition()); });
+      topo.on('mousemove', 'node', (e) => placeTip(e.renderedPosition));
+      topo.on('mouseout', 'node', () => { nettip.style.display = 'none'; topoFocus(null); });
+      topo.on('tap', 'node', (e) => {
+        nettip.style.display = 'none';
+        const el = e.target;
+        setView('records');
+        if (el.data('kind') === 'cell') { selectCell(el.id()); return; }
+        const name = spaceOf(el.data('hash')).name;
+        $('role').value = name;
+        $('role').onchange({ target: $('role') });
+      });
+      $('netfind').oninput = applyFind;
+      $('netfind').onkeydown = (e) => { if (e.key === 'Escape') { e.target.value = ''; applyFind(); e.target.blur(); e.stopPropagation(); } };
+      $('netfit').onclick = fitTopo;
+
+      // Records or Network: the Network view takes the whole page, and Esc or the tab brings the records back.
+      function setView(view) {
+        const on = view === 'network';
+        document.querySelector('main').classList.toggle('netmode', on);
+        for (const [id, active] of [['tab-records', !on], ['tab-network', on]]) { $(id).classList.toggle('on', active); $(id).setAttribute('aria-selected', String(active)); }
+        try { history.replaceState(null, '', on ? '#network' : location.pathname + location.search); } catch {}
+        // The records come back at their real size before anything is selected in them.
+        if (!on) { net.resize(); net.fit(undefined, 24); cy.resize(); return; }
+        requestAnimationFrame(() => { if (state.data) { renderTopology(); fitTopo(); } });
+      }
+      $('tab-records').onclick = () => setView('records');
+      $('tab-network').onclick = () => setView('network');
+      $('opennet').onclick = () => setView('network');
+      $('netback').onclick = () => setView('records');
+      document.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.target instanceof Element && e.target.closest('input, select, textarea')) return;
+        if (!inNetView()) { if (e.key === 'n' || e.key === 'N') { e.preventDefault(); setView('network'); } return; }
+        if (e.target instanceof Element && e.target.closest('button, summary') && e.key !== 'Escape') return;
+        e.stopImmediatePropagation();
+        if (e.key === 'Escape') setView('records');
+        else if (e.key === 'f' || e.key === 'F') fitTopo();
+      }, true);
 
       // ---- Entry graph --------------------------------------------------
       const typeColour = new Map();
@@ -719,11 +956,11 @@
           const data = await res.json();
           $('error').hidden = true;
           $('taken').textContent = `captured ${time(data.summary.takenAt)}`;
-          const signature = JSON.stringify([data.network, Object.values(data.roles).map((g) => [g.nodes.map((n) => [n.id, n.revisions.length, n.deleted, n.revisions.map((r) => r.validation)]), g.edges.map((e) => [e.id, e.deleted]), Object.values(g.chains).map((c) => c.length)])]);
+          const signature = JSON.stringify([data.network, data.topology, Object.values(data.roles).map((g) => [g.nodes.map((n) => [n.id, n.revisions.length, n.deleted, n.revisions.map((r) => r.validation)]), g.edges.map((e) => [e.id, e.deleted]), Object.values(g.chains).map((c) => c.length)])]);
           if (!force && signature === state.signature) return;
           state.signature = signature;
           state.data = data;
-          renderControls(); renderNetwork(); renderGraph(first); renderChain();
+          renderControls(); renderNetwork(); renderTopology(); renderGraph(first); renderChain();
           first = false;
         } catch (err) {
           $('error').hidden = false;
@@ -734,9 +971,12 @@
       }
       // The legend remembers whether it was open.
       try { if (localStorage.getItem('inspector-legend') === 'open') $('legend').open = true; } catch {}
+      try { if (localStorage.getItem('inspector-netlegend') === 'open') $('netlegend').open = true; } catch {}
+      $('netlegend').addEventListener('toggle', () => { try { localStorage.setItem('inspector-netlegend', $('netlegend').open ? 'open' : 'closed'); } catch {} });
       $('legend').addEventListener('toggle', () => { try { localStorage.setItem('inspector-legend', $('legend').open ? 'open' : 'closed'); } catch {} });
       // For checking the page from the browser console.
-      window.__inspector = { state, cy, net, select, selectCell, pushFocus, roleGraph, viewGraph };
+      window.__inspector = { state, cy, net, topo, setView, select, selectCell, pushFocus, roleGraph, viewGraph };
+      if (location.hash === '#network') setView('network');
       load(true);
       setInterval(() => { if (live && document.visibilityState === 'visible') load(false); }, 3000);
     </script>

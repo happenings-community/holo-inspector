@@ -339,3 +339,97 @@ export function autoFit(on: boolean, trigger: FitTrigger): { on: boolean; fit: b
       return { on, fit: on };
   }
 }
+
+// ---- The Network view: boxes by DHT space -----------------------------
+
+/** FNV-1a, 32 bits: a small stable hash of a string, so colours do not change between refreshes or machines. */
+export function hashOf(text: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return h;
+}
+
+/**
+ * The colour of a DHT space as hue (0-360), saturation and lightness (percent).
+ * The hue comes from the role, so every space of a role shares a family; a clone
+ * takes a sibling shade of it by its clone number (`group.2`), and the DNA hash
+ * adds a few degrees so two clones numbered alike in different networks still
+ * differ. Pure: the same space is the same colour everywhere.
+ */
+export function spaceColour(space: { dnaHash: string; role: string; cloneId: string | null }): { h: number; s: number; l: number } {
+  const base = hashOf(space.role) % 360;
+  const nth = Number(/(\d+)$/.exec(space.cloneId ?? '')?.[1] ?? NaN);
+  const shades = [58, 38, 68, 30, 48];
+  const l = space.cloneId === null ? 46 : shades[(Number.isNaN(nth) ? hashOf(space.cloneId) : nth) % shades.length];
+  const jitter = (hashOf(space.dnaHash) % 11) - 5;
+  return { h: (base + jitter + 360) % 360, s: 62, l };
+}
+
+/** Sizes, in graph units, of what the Network view lays out. */
+export const NET = { cellW: 196, cellH: 50, gap: 10, pad: 12, head: 56, boxGap: 28, minBoxW: 244, aspect: 1.6 };
+
+export type NetBox = { id: string; x: number; y: number; w: number; h: number };
+
+/**
+ * Places each space as a box with its cells in a grid inside, the boxes packed
+ * in shelves toward `aspect` (width over height). Positions are centres. Boxes
+ * and cells never overlap, whatever the sizes: the box is sized from its grid,
+ * not from a force layout, so the page gets the same picture on every load.
+ */
+export function layoutSpaces(
+  spaces: Array<{ id: string; cells: string[] }>,
+  size: Partial<typeof NET> = {}
+): { boxes: NetBox[]; cells: Record<string, { x: number; y: number }>; width: number; height: number } {
+  const k = { ...NET, ...size };
+  const sized = spaces.map((s) => {
+    const cols = Math.max(1, Math.ceil(Math.sqrt(s.cells.length)));
+    const rows = Math.max(1, Math.ceil(s.cells.length / cols));
+    const w = Math.max(k.minBoxW, cols * k.cellW + (cols - 1) * k.gap + 2 * k.pad);
+    const h = k.head + rows * k.cellH + (rows - 1) * k.gap + 2 * k.pad;
+    return { ...s, cols, w, h };
+  });
+  // Try each row width that fits a whole number of boxes and keep the picture that fills a pane of shape `aspect` best (the largest fit scale).
+  const widest = Math.max(...sized.map((s) => s.w));
+  const pack = (rowWidth: number) => {
+    const boxes: NetBox[] = [];
+    const cells: Record<string, { x: number; y: number }> = {};
+    let x = 0, y = 0, shelf = 0, width = 0;
+    for (const s of sized) {
+      if (x > 0 && x + s.w > rowWidth) { x = 0; y += shelf + k.boxGap; shelf = 0; }
+      boxes.push({ id: s.id, x: x + s.w / 2, y: y + s.h / 2, w: s.w, h: s.h });
+      const gridW = s.cols * k.cellW + (s.cols - 1) * k.gap;
+      s.cells.forEach((id, i) => {
+        const col = i % s.cols, row = Math.floor(i / s.cols);
+        cells[id] = { x: x + (s.w - gridW) / 2 + col * (k.cellW + k.gap) + k.cellW / 2, y: y + k.head + k.pad + row * (k.cellH + k.gap) + k.cellH / 2 };
+      });
+      x += s.w + k.boxGap; shelf = Math.max(shelf, s.h); width = Math.max(width, x - k.boxGap);
+    }
+    return { boxes, cells, width, height: y + shelf };
+  };
+  let best = pack(widest);
+  const scale = (p: { width: number; height: number }) => Math.min(k.aspect / p.width, 1 / p.height);
+  for (let n = 2; n <= sized.length; n++) {
+    const p = pack(n * (widest + k.boxGap));
+    if (scale(p) > scale(best)) best = p;
+  }
+  return best;
+}
+
+/** `uhC0kqjU…ucc5`: the start and end of a hash, enough to tell DNAs apart. */
+export function shortHash(hash: string): string {
+  return hash.length > 16 ? `${hash.slice(0, 9)}…${hash.slice(-4)}` : hash;
+}
+
+/** What a cell, its space and its peers are when a cell is hovered or selected: the cell, every cell sharing its DHT, and the cells it knows as peers. */
+export function cellFocus(
+  cell: string,
+  cellSpace: Record<string, string>,
+  knows: Array<{ source: string; target: string }>
+): { space: string | undefined; sameSpace: string[]; knows: string[] } {
+  const space = cellSpace[cell];
+  return {
+    space,
+    sameSpace: Object.keys(cellSpace).filter((id) => id !== cell && cellSpace[id] === space),
+    knows: [...new Set(knows.filter((e) => e.source === cell).map((e) => e.target))]
+  };
+}
