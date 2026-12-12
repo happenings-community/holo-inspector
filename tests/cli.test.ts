@@ -3,7 +3,7 @@ import { adapterFromModule, HELP, openCommand, parseCommand, parsePortList } fro
 
 describe('parseCommand', () => {
   it('reads the admin ports as a comma list, in order, with the defaults for the rest', () => {
-    expect(parseCommand(['--admin', '41001,41002'])).toEqual({ kind: 'run', admin: [41001, 41002], adapter: null, port: null, open: true });
+    expect(parseCommand(['--admin', '41001,41002'])).toEqual({ kind: 'run', admin: [41001, 41002], adapter: null, port: null, open: true, demo: false });
   });
 
   it('reads --adapter, --port and --no-open', () => {
@@ -12,7 +12,8 @@ describe('parseCommand', () => {
       admin: [41001],
       adapter: './inspector.config.ts',
       port: 8765,
-      open: false
+      open: false,
+      demo: false
     });
   });
 
@@ -26,6 +27,20 @@ describe('parseCommand', () => {
     for (const argv of [[], ['--admin', ''], ['--admin', '41001,x'], ['--admin', '70000'], ['--admin', '41001', '--port', 'abc'], ['--admin', '41001', '--port', '0'], ['--admin', '41001', '--bogus'], ['--admin', '41001', 'extra']]) {
       expect(parseCommand(argv).kind).toBe('error');
     }
+  });
+});
+
+describe('parseCommand --demo', () => {
+  it('needs no admin port and runs on the bundled data', () => {
+    expect(parseCommand(['--demo'])).toEqual({ kind: 'run', admin: [], adapter: null, port: null, open: true, demo: true });
+    expect(parseCommand(['--demo', '--port', '8765', '--no-open'])).toEqual({ kind: 'run', admin: [], adapter: null, port: 8765, open: false, demo: true });
+  });
+
+  it('refuses to be combined with --admin or --adapter, and still checks --port', () => {
+    for (const argv of [['--demo', '--admin', '41001'], ['--demo', '--adapter', 'a.ts'], ['--demo', '--port', 'x']]) {
+      expect(parseCommand(argv).kind).toBe('error');
+    }
+    expect(HELP).toContain('--demo');
   });
 });
 

@@ -13,6 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { genericAdapter, type InspectorAdapter } from '../src/adapter.mts';
 import { urlsToOpen } from '../src/capture.mts';
 import { adapterFromModule, HELP, openCommand, parseCommand } from '../src/cli.mts';
+import { serveDemo } from '../src/demo.mts';
 import { serveInspector } from '../src/server.mts';
 
 const freePort = () =>
@@ -40,11 +41,11 @@ if (command.kind === 'help') {
   process.exitCode = 1;
 } else {
   try {
-    const adapter = await loadAdapter(command.adapter);
     const port = command.port ?? (await freePort());
-    serveInspector(command.admin, port, adapter);
+    if (command.demo) serveDemo(port);
+    else serveInspector(command.admin, port, await loadAdapter(command.adapter));
     const url = `http://localhost:${port}/`;
-    console.log(`[holo-inspector] ${url}  (conductors on admin ports ${command.admin.join(', ')})`);
+    console.log(`[holo-inspector] ${url}  (${command.demo ? 'demo data, no conductor' : `conductors on admin ports ${command.admin.join(', ')}`})`);
     const opener = openCommand(process.platform);
     for (const u of opener && command.open ? urlsToOpen([], url, process.env) : []) {
       const [cmd, ...args] = opener!;
