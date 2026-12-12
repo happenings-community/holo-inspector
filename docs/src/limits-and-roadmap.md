@@ -18,12 +18,27 @@ Every hApp needs either its source or an adapter to see names.
 A hApp whose zome names differ from their crate directories is not covered, and needs its own `zomeNames` function until the mapping is read from the DNA manifests.
 Exposing type names in the DNA definition would be a change in Holochain itself.
 
-### Private entries are unchecked
+### Private entries are hidden by default
 
-Whether `dumpFullState` returns a member's private entries has not been checked.
-If it does, the page shows them to whoever runs the inspector, and a screenshot carries them.
-Until that is settled, treat a screenshot of a live network as private, and share the demo's instead.
-The likely fix is to mark private entries and offer to hide them.
+`AdminWebsocket.dumpFullState` returns the full content of a private app entry from its author's own source chain, on Holochain 0.7.2 (checked against a Nondominium capture, `tests/fixtures/inspector-nondominium.json`).
+It also returns system private entries, such as the secret of a `CapGrant`.
+So the inspector, which reads every hosted member's cell, could show every hosted agent's private data.
+
+The inspector now hides it.
+A private entry is an app entry whose entry type is declared `visibility = "private"`, or a `CapGrant` or `CapClaim`.
+By default `/api/graph` leaves their content out on the server: the private record stays as a node marked with a lock, with its entry type, hash, author and time, and nothing else.
+Its label, its fields, the edges its fields would draw and its search text are not sent.
+A source chain row for a private action shows its type and hash, with a lock.
+
+To read the content, turn on **Show private entries** in the toolbar.
+The page then asks `/api/graph?private=1`.
+The choice lasts for that tab only, and a new tab starts with private entries hidden.
+A screenshot or a saved `/api/graph` response taken with the defaults holds no private content, and the demo's screenshots are safe to share.
+A screenshot taken with the toggle on is not.
+
+Two limits remain.
+`CapGrant` and `CapClaim` entries are never drawn as records, so the toggle does not show them: the inspector keeps no grant secret in its output either way.
+The links to a private record are public data and still draw, since a link is on the DHT.
 
 ### Scale
 
@@ -58,7 +73,6 @@ Only what is listed under Limits above is known to be missing.
 - **The Nondominium adapter,** mapping zome names to crates through the DNA manifests, with the hREA fragment for the `hrea` role.
 - **Reading ports from a launcher.** Two ways were considered: a flag that reads the ports a sandbox recorded, and a flag that reads a connection file a launcher writes.
   Neither exists yet.
-- **Private entries,** once the question above is answered.
 - **A first release,** as a Nix package for v0.1.
   Whether npm also ships is still open.
 - **An MCP server for agents.** A planned direction, not built: expose what the inspector reads, such as records, links, validation state and peers, as tools an agent can call, so an agent can check a running network the way a person checks the page.

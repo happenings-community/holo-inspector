@@ -23,6 +23,9 @@ The toolbar and the chips below it narrow what the graph shows.
 - **Type chips.** One chip per entry type on screen, in the type's colour, with its count.
   Click a chip to take that type off the graph; it reads struck through while off.
 - **Group large types** and **Hide unlinked** are described in [The entry graph](entry-graph.md).
+- **Show private entries** is off by default.
+  A private record then shows as a node marked with a lock, with its type, hash, author and time but no content, and search finds it by those only.
+  Turning it on reloads the graph with the content (see [Limits and roadmap](../limits-and-roadmap.md)).
 
 ![Filters in use: one type taken off, an author chosen, grouping and Hide unlinked off.](../images/filters-light.png)
 
