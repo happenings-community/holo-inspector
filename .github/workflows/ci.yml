@@ -48,3 +48,16 @@ jobs:
             curl --fail --silent --output /dev/null "http://127.0.0.1:48999$path"
           done
           kill "$server"
+
+  nix:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: cachix/install-nix-action@v31
+
+      - name: Build
+        run: nix build .#holo-inspector
+
+      - name: Help check
+        run: ./result/bin/holo-inspector --help
