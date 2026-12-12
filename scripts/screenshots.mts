@@ -122,6 +122,16 @@ const SHOTS: Shot[] = [
     }
   },
   {
+    name: 'network-spaces',
+    what: 'the full-size Network view: one box per DHT space, the legend open',
+    setup: async (page) => {
+      await page.click('#tab-network');
+      await settle(page, 1500);
+      await page.click('#netlegend summary');
+      await settle(page, 800);
+    }
+  },
+  {
     name: 'search',
     what: 'a text search: the matches stay lit and the graph refits on them',
     setup: async (page) => {

@@ -30,6 +30,8 @@ export function dumpOf(capture: Pick<InspectorCapture, 'cells'>, appId: string, 
 export type InspectorCapture = {
   apps: Array<{
     installed_app_id: string;
+    /** The admin port it was read from, by position from 1; older captures lack it (`topology` reads the `#n` of the app id). */
+    conductor?: number;
     agent_pub_key: Bytes;
     status: { type: string };
     cell_info: Record<string, Array<CellInfo>>;
