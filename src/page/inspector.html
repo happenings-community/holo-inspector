@@ -41,10 +41,10 @@
       button.on { border-color: var(--accent); color: var(--on-accent); background: var(--accent); font-weight: 600; }
       button.toggle::before { content: '○'; margin-right: 5px; font-weight: 400; }
       button.toggle.on::before { content: '✓'; font-weight: 700; }
-      main { flex: 1; min-height: 0; display: grid; grid-template-columns: clamp(220px, 19vw, 300px) minmax(0, 1fr) clamp(270px, 25vw, 380px); }
+      main { flex: 1; min-height: 0; display: grid; grid-template-columns: clamp(190px, 16vw, 260px) minmax(0, 1fr) clamp(230px, 20vw, 340px); }
       section { min-height: 0; min-width: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
       section:last-child { border-right: 0; }
-      h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0; padding: 8px 12px 4px; display: flex; gap: 8px; align-items: baseline; }
+      h2 { flex-wrap: wrap; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0; padding: 8px 12px 4px; display: flex; gap: 8px; align-items: baseline; }
       h2 .meta { text-transform: none; letter-spacing: 0; font-weight: 400; }
       #net { height: 230px; flex: none; border-bottom: 1px solid var(--line); }
       #netinfo { padding: 4px 12px 8px; color: var(--muted); border-bottom: 1px solid var(--line); }
@@ -57,12 +57,20 @@
       #chain .at { grid-column: 2; color: var(--muted); font-size: 12px; }
       #chain li.fresh { animation: flash 1.6s ease-out; }
       @keyframes flash { from { background: var(--gold); } to { background: transparent; } }
-      .toolbar { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+      .toolbar { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 4px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
       .toolbar label { display: inline-flex; gap: 4px; align-items: center; color: var(--muted); }
-      .toolbar input[type="search"] { flex: 1 1 160px; min-width: 120px; max-width: 320px; }
-      .toolbar.sub { padding: 4px 12px; gap: 4px 6px; }
+      .toolbar select { max-width: 150px; text-overflow: ellipsis; }
+      .toolbar input[type="search"] { flex: 1 1 110px; min-width: 100px; max-width: 320px; }
+      .toolbar.sub { padding: 3px 10px; gap: 4px 6px; }
       .toolbar.sub button { padding: 1px 8px; font-size: 12px; }
-      #types { display: flex; flex-wrap: wrap; max-height: 62px; overflow-y: auto; gap: 4px; padding: 5px 12px; border-bottom: 1px solid var(--line); scrollbar-width: thin; }
+      /* The type chips and the unlinked strip are one line each until asked for more: the canvas keeps the height. Every chip is still one click away. */
+      .strip { display: flex; align-items: flex-start; gap: 6px; padding: 3px 10px; border-bottom: 1px solid var(--line); }
+      .strip:has(> :first-child:empty) { display: none; }
+      .strip > .more { flex: none; font-size: 12px; padding: 0 8px; border-radius: 999px; }
+      .strip > .more[hidden] { display: none; }
+      .strip > .row { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; max-height: var(--line, 24px); overflow: hidden; }
+      .strip.open > .row { max-height: 96px; overflow-y: auto; scrollbar-width: thin; }
+      #types { --line: 24px; }
       .chip { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--edge); cursor: pointer; user-select: none; }
       .chip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
       .chip.off { opacity: .55; text-decoration: line-through; }
@@ -71,18 +79,20 @@
       #crumbs:empty { display: none; }
       #crumbs .back { padding: 0 8px; margin-right: 4px; font-size: 12px; }
       #tip { position: absolute; z-index: 3; display: none; pointer-events: none; max-width: 360px; padding: 3px 8px; border-radius: 6px; background: var(--panel); color: var(--ink); border: 1px solid var(--edge); font-size: 12px; box-shadow: 0 2px 8px rgb(0 0 0 / .25); }
-      #tray { display: flex; flex-wrap: wrap; max-height: 62px; overflow-y: auto; gap: 4px; align-items: center; padding: 4px 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); scrollbar-width: thin; }
+      #tray { --line: 20px; font-size: 12px; color: var(--muted); }
       #tray > * { flex: none; }
-      #tray:empty { display: none; }
       #tray button { padding: 0 8px; border-radius: 999px; font-size: 11.5px; }
       #crumbs button:not(.back) { padding: 0 6px; border: 0; background: none; color: var(--accent); text-decoration: underline; }
       #crumbs button[aria-current] { color: var(--ink); text-decoration: none; font-weight: 600; }
-      /* The view controls sit on the canvas, so the toolbar stays one or two lines and the graph keeps the height. */
-      #gctl { position: absolute; top: 8px; right: 8px; z-index: 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: calc(100% - 16px); padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 1px 6px rgb(0 0 0 / .2); }
+      /* The view controls and the legend sit in a bar under the canvas, so nothing covers the graph. */
+      #gbar { flex: none; position: relative; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 3px 10px; border-top: 1px solid var(--line); background: var(--panel); }
+      #gctl { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; margin-left: auto; }
       #gctl button { font-size: 12px; padding: 1px 8px; }
-      #legend { position: absolute; left: 8px; bottom: 8px; z-index: 2; max-width: 300px; max-height: calc(100% - 16px); overflow: auto; background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; padding: 4px 10px; font-size: 12px; }
+      #legend { font-size: 12px; }
+      #counts { white-space: nowrap; font-size: 12px; }
+      #legend > ul { position: absolute; left: 8px; bottom: calc(100% + 4px); z-index: 4; width: min(340px, calc(100% - 16px)); max-height: min(70vh, 520px); overflow: auto; background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; padding: 6px 10px; box-shadow: 0 2px 10px rgb(0 0 0 / .3); }
       #legend summary { cursor: pointer; color: var(--muted); }
-      #legend ul { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 3px; }
+      #legend ul { list-style: none; margin: 0; display: grid; gap: 3px; }
       #legend li { display: flex; gap: 6px; align-items: center; color: var(--ink); }
       #legend li.keys { color: var(--muted); display: block; margin-top: 2px; }
       .chip b { font-weight: 600; color: var(--accent); margin-left: 2px; }
@@ -166,18 +176,13 @@
           <span class="spacer"></span>
           <span class="meta" id="counts"></span>
         </div>
-        <div id="types" title="Colours by entry type. Click a type to take it off the graph."></div>
-        <div id="tray" aria-label="Records nothing links to or from"></div>
+        <div class="strip" id="typestrip"><div class="row" id="types" title="Colours by entry type. Click a type to take it off the graph."></div><button class="more" id="typesmore" hidden aria-expanded="false" title="Show every type chip, or fold them back to one line"></button></div>
+        <div class="strip" id="traystrip"><div class="row" id="tray" aria-label="Records nothing links to or from"></div><button class="more" id="traymore" hidden aria-expanded="false" title="Show every unlinked record, or fold them back to one line"></button></div>
         <nav id="crumbs" aria-label="Focus"></nav>
         <div id="graph" tabindex="-1">
-          <div id="gctl" role="group" aria-label="View">
-            <button id="fit" title="Fit the graph to the view (F); turns Auto-fit back on">Fit</button>
-            <button id="autofit" class="toggle on" aria-pressed="true" title="Refit after every layout, refresh that adds or removes records, group opened or closed, and resize. Panning or zooming by hand turns it off; F turns it on again.">Auto-fit</button>
-            <button id="zoomsel" title="Zoom to the selected record (Z)">Zoom to selection</button>
-            <button id="relayout" title="Put every record back in its place in its type's frame">Re-layout</button>
-            <button id="reset" title="Clear the focus, the selection, the search, the author and type filters, then fit everything (Esc clears the focus and selection only)">Reset view</button>
-          </div>
           <div id="empty"></div>
+        </div>
+        <div id="gbar">
           <details id="legend">
             <summary>Legend · keys</summary>
             <ul>
@@ -194,6 +199,13 @@
               <li class="keys">Double-click: focus a record and its neighbours · ← → step through them · Enter: focus · Backspace: back · Esc: clear · F: fit, and Auto-fit on · Z: zoom · /: search · N: Network view · Reset view: clear everything · wheel or pinch: zoom at the cursor; any zoom or pan turns Auto-fit off</li>
             </ul>
           </details>
+          <div id="gctl" role="group" aria-label="View">
+            <button id="fit" title="Fit the graph to the view (F); turns Auto-fit back on">Fit</button>
+            <button id="autofit" class="toggle on" aria-pressed="true" title="Refit after every layout, refresh that adds or removes records, group opened or closed, and resize. Panning or zooming by hand turns it off; F turns it on again.">Auto-fit</button>
+            <button id="zoomsel" title="Zoom to the selected record (Z)">Zoom to selection</button>
+            <button id="relayout" title="Put every record back in its place in its type's frame">Re-layout</button>
+            <button id="reset" title="Clear the focus, the selection, the search, the author and type filters, then fit everything (Esc clears the focus and selection only)">Reset view</button>
+          </div>
         </div>
       </section>
       <section>
@@ -553,23 +565,29 @@
       let labelPx = V.labelSize(1);
       const typeColour = new Map();
       const colourOf = (t) => typeColour.get(t) ?? css('--muted');
+      // A record's label broken into the lines its cell holds (V.wrapLabel), measured in the font it is drawn in.
+      const measureCtx = document.createElement('canvas').getContext('2d');
+      const recordLabel = (text) => {
+        measureCtx.font = `${labelPx}px system-ui, sans-serif`;
+        return V.wrapLabel(String(text ?? ''), V.LABEL.width, V.LABEL.lines, (t) => measureCtx.measureText(t).width);
+      };
       const graphStyle = () => [
-        { selector: 'node', style: { 'background-color': (n) => colourOf(n.data('entryType')), label: 'data(label)', color: css('--ink'), 'font-size': () => labelPx, 'text-valign': 'bottom', 'text-margin-y': 3, 'text-wrap': 'ellipsis', 'text-max-width': 140, 'text-background-color': css('--bg'), 'text-background-opacity': 0.8, 'text-background-padding': 1, 'min-zoomed-font-size': 7, width: 18, height: 18, shape: 'round-rectangle', 'border-width': 0, 'transition-property': 'opacity', 'transition-duration': '0.6s' } },
+        { selector: 'node', style: { 'background-color': (n) => colourOf(n.data('entryType')), label: (n) => recordLabel(n.data('label')), color: css('--ink'), 'font-size': () => labelPx, 'text-valign': 'bottom', 'text-margin-y': 3, 'text-wrap': 'wrap', 'text-max-width': V.LABEL.width, 'line-height': 1.1, 'text-background-color': css('--bg'), 'text-background-opacity': 1, 'text-background-shape': 'roundrectangle', 'text-background-padding': 2, 'min-zoomed-font-size': 7, width: 18, height: 18, 'z-index-compare': 'manual', 'z-index': 5, shape: 'round-rectangle', 'border-width': 0, 'transition-property': 'opacity', 'transition-duration': '0.6s' } },
         { selector: 'node[kind = "agent"]', style: { shape: 'ellipse', width: 24, height: 24, 'background-color': css('--accent'), 'border-width': 2, 'border-color': css('--gold') } },
-        { selector: 'node[kind = "group"]', style: { width: 34, height: 34, 'border-width': 3, 'border-style': 'dashed', 'border-color': css('--ink'), 'font-weight': 600, 'font-size': () => labelPx + 1, 'text-wrap': 'wrap', 'text-max-width': 200 } },
+        { selector: 'node[kind = "group"]', style: { width: 34, height: 34, 'border-width': 3, 'border-style': 'dashed', 'border-color': css('--ink'), 'font-weight': 600, 'font-size': () => labelPx + 1, 'text-wrap': 'wrap', 'text-max-width': 200, label: 'data(label)' } },
         { selector: 'node[revs > 1]', style: { 'border-width': 3, 'border-style': 'double', 'border-color': css('--ink') } },
         { selector: 'node[?private]', style: { 'border-width': 3, 'border-style': 'dotted', 'border-color': css('--ink') } },
         { selector: 'node[?deleted]', style: { 'background-color': css('--ghost'), opacity: 0.55, 'border-style': 'dashed', 'border-width': 2, 'border-color': css('--err') } },
         // One frame per entry type: the records of a type stay together inside it. It takes no clicks.
-        { selector: 'node[kind = "cluster"]', style: { shape: 'round-rectangle', 'background-color': (n) => colourOf(n.data('entryType')), 'background-opacity': 0.07, 'border-width': 1, 'border-color': (n) => colourOf(n.data('entryType')), 'border-opacity': 0.55, padding: 10, label: 'data(label)', 'text-valign': 'top', 'text-halign': 'center', 'text-margin-y': -3, 'font-size': () => labelPx + 1, 'font-weight': 600, color: css('--ink'), 'text-wrap': 'none', 'min-zoomed-font-size': 6, events: 'no' } },
+        { selector: 'node[kind = "cluster"]', style: { shape: 'round-rectangle', 'background-color': (n) => colourOf(n.data('entryType')), 'background-opacity': 0.07, 'border-width': 1, 'border-color': (n) => colourOf(n.data('entryType')), 'border-opacity': 0.55, padding: 10, label: 'data(label)', 'text-valign': 'top', 'text-halign': 'center', 'text-margin-y': -3, 'font-size': () => labelPx + 1, 'font-weight': 600, color: css('--ink'), 'text-wrap': 'none', 'text-background-color': css('--bg'), 'text-background-opacity': 1, 'text-background-shape': 'roundrectangle', 'text-background-padding': 2, 'z-index-compare': 'manual', 'z-index': 2, 'min-zoomed-font-size': 6, events: 'no' } },
         { selector: 'node.new', style: { opacity: 0 } },
         { selector: 'node:selected', style: { 'overlay-color': css('--gold'), 'overlay-opacity': 0.35, 'overlay-padding': 6 } },
-        { selector: 'edge', style: { width: 1.2, 'line-color': css('--edge'), 'target-arrow-color': css('--edge'), 'target-arrow-shape': 'triangle', 'arrow-scale': 0.7, 'curve-style': 'bezier', 'font-size': () => labelPx - 1, color: css('--muted'), 'text-rotation': 'autorotate', 'text-background-color': css('--bg'), 'text-background-opacity': 0.85, 'text-background-padding': 1 } },
+        { selector: 'edge', style: { width: 1.2, opacity: 0.6, 'z-compound-depth': 'bottom', 'z-index-compare': 'manual', 'z-index': 1, 'line-color': css('--edge'), 'target-arrow-color': css('--edge'), 'target-arrow-shape': 'triangle', 'arrow-scale': 0.7, 'curve-style': 'bezier', 'font-size': () => labelPx - 1, color: css('--muted'), 'text-rotation': 'autorotate', 'text-background-color': css('--bg'), 'text-background-opacity': 1, 'text-background-padding': 1 } },
         { selector: 'edge[via = "field"]', style: { width: 2, 'line-color': css('--muted'), 'target-arrow-color': css('--muted') } },
         { selector: 'edge.lab', style: { label: 'data(label)', color: css('--ink'), 'font-size': () => labelPx } },
         { selector: 'edge[via = "link"]', style: { 'line-style': 'dashed' } },
         { selector: 'edge[?deleted]', style: { 'line-color': css('--ghost'), 'target-arrow-color': css('--ghost'), opacity: 0.5 } },
-        { selector: 'edge:selected', style: { 'line-color': css('--gold'), 'target-arrow-color': css('--gold'), width: 3, label: 'data(label)' } },
+        { selector: 'edge:selected', style: { 'z-compound-depth': 'auto', 'z-index': 9, 'line-color': css('--gold'), 'target-arrow-color': css('--gold'), width: 3, label: 'data(label)' } },
         { selector: '.faded', style: { opacity: 0.12 } },
         { selector: '.outfocus', style: { opacity: 0.08, events: 'no' } },
         { selector: '.match', style: { 'overlay-color': css('--sky'), 'overlay-opacity': 0.3, 'overlay-padding': 5 } },
@@ -577,11 +595,8 @@
       ];
       const cy = cytoscape({ container: $('graph'), style: graphStyle(), minZoom: V.VIEW.minZoom, maxZoom: V.VIEW.maxZoom });
       const records = () => cy.nodes().not('[kind = "cluster"]');
-      let labelFrame = 0;
-      cy.on('zoom', () => {
-        cancelAnimationFrame(labelFrame);
-        labelFrame = requestAnimationFrame(() => { const px = V.labelSize(cy.zoom()); if (px !== labelPx) { labelPx = px; cy.style().update(); } });
-      });
+      // The label font follows the zoom (only when its rounded size changes, so a wheel or pinch costs a restyle a step, not one a frame).
+      cy.on('zoom', () => { const px = V.labelSize(cy.zoom()); if (px !== labelPx) { labelPx = px; cy.style().update(); } });
 
       // ---- Auto-fit -----------------------------------------------------
       // On by default. What refits and what turns it off: V.autoFit, tested in tests/view.test.ts.
@@ -607,10 +622,13 @@
       // A drag on the background (or a touch pinch) is the reader moving the view.
       cy.on('dragpan pinchzoom scrollzoom', () => autoFit('manual'));
       // The window or a panel changed size: refit, once per frame at most.
-      let resizeFrame = 0;
+      // (A ResizeObserver reports once per frame at most, so no frame is awaited here.)
       new ResizeObserver(() => {
-        cancelAnimationFrame(resizeFrame);
-        resizeFrame = requestAnimationFrame(() => { cy.resize(); autoFit('resize', { animate: false }); });
+        cy.resize();
+        // A pane that changed by a fifth or more is a different shape to fill: pack for it (a record the reader moved keeps its place).
+        const w = cy.width(), h = cy.height();
+        if (layoutPane && autoFitOn && records().nonempty() && (Math.abs(w - layoutPane.width) > 0.2 * layoutPane.width || Math.abs(h - layoutPane.height) > 0.2 * layoutPane.height)) layout({ trigger: 'resize' });
+        else autoFit('resize', { animate: false });
       }).observe($('graph'));
 
       cy.on('tap', 'node, edge', (e) => {
@@ -684,26 +702,30 @@
           changed = true;
         }
         cy.style(graphStyle());
+        // The strips above the canvas settle first, so the layout is packed for the canvas the reader will have.
+        renderTypes(); renderCrumbs(); applyFilters(); foldStrips();
         if (relayout || changed) layout({ animate: !fresh, trigger: fresh ? 'dna' : mode === 'expand' ? 'expand' : relayout ? 'filter' : 'structure' });
         // New records land in their place in their type's frame, then fade in.
         if (!relayout) setTimeout(() => cy.$('.new').removeClass('new'), 30);
         v.nodes.forEach((n) => state.seenNodes.add(n.id));
-        renderTypes(); renderCrumbs(); applyFilters();
         if (state.selected && cy.$id(state.selected).nonempty()) cy.$id(state.selected).select();
         renderDetail();
       }
 
       // Every record placed by V.clusteredLayout: one frame per entry type, a grid inside it, the same
       // positions for the same graph. A record the reader dragged keeps his place until Re-layout.
+      // The pane the last layout was packed for: a pane that changes shape or size is packed again.
+      let layoutPane = null;
       function layout({ animate = false, trigger = 'layout' } = {}) {
         const nodes = records();
         const graph = {
           nodes: nodes.map((n) => ({ id: n.id(), kind: n.data('kind'), entryType: n.data('entryType'), label: n.data('label'), createdAt: n.data('createdAt') })),
           edges: cy.edges().map((e) => ({ id: e.id(), source: e.source().id(), target: e.target().id(), label: e.data('label'), via: e.data('via'), deleted: !!e.data('deleted') }))
         };
-        // Packed toward the pane's own shape, so a wide pane gets a wide picture and the labels stay large at Fit.
-        const paneAspect = cy.width() > 0 && cy.height() > 0 ? Math.round(Math.min(3, Math.max(0.8, cy.width() / cy.height())) * 10) / 10 : undefined;
-        const { positions, clusters } = V.clusteredLayout(graph, paneAspect ? { aspect: paneAspect } : {});
+        // Packed for the pane it will be shown in, so Fit zooms as far as the pane allows and the labels stay large.
+        const pane = cy.width() > 0 && cy.height() > 0 ? { width: cy.width(), height: cy.height() } : undefined;
+        layoutPane = pane ? { width: cy.width(), height: cy.height() } : null;
+        const { positions, clusters } = V.clusteredLayout(graph, pane ? { pane } : {});
         const parentOf = new Map(clusters.flatMap((c) => c.ids.map((id) => [id, c.parent])));
         cy.batch(() => {
           for (const c of clusters) {
@@ -742,6 +764,25 @@
           return `<span class="chip${state.hiddenTypes.has(t) ? ' off' : ''}" data-type="${esc(t)}" title="Take ${esc(t)} off the graph, or put it back"><i style="background:${t === 'Agent' && !typeColour.has(t) ? css('--accent') : colourOf(t)}"></i>${esc(t)} ${counts[t]}${regroup}</span>`;
         }).join('');
       }
+      // Each strip shows one line; a button names what the line leaves out and opens the rest. Nothing is hidden for good.
+      function foldStrip(strip, more, noun) {
+        const row = strip.firstElementChild;
+        const open = strip.classList.contains('open');
+        const kids = [...row.children].filter((k) => !k.matches('span:not(.chip)'));
+        const top = kids.length ? kids[0].offsetTop : 0;
+        const hidden = open ? 0 : kids.filter((k) => k.offsetTop > top + 2).length;
+        more.hidden = !open && hidden === 0;
+        more.textContent = open ? 'less ▴' : `+${hidden} ${noun} ▾`;
+        more.setAttribute('aria-expanded', String(open));
+      }
+      function foldStrips() {
+        foldStrip($('typestrip'), $('typesmore'), 'more');
+        foldStrip($('traystrip'), $('traymore'), 'more');
+      }
+      for (const [strip, more] of [['typestrip', 'typesmore'], ['traystrip', 'traymore']]) {
+        $(more).onclick = () => { $(strip).classList.toggle('open'); foldStrips(); };
+      }
+      window.addEventListener('resize', foldStrips);
       $('types').onclick = (e) => {
         const regroup = e.target.closest('[data-regroup]');
         if (regroup) { state.expanded.delete(regroup.dataset.regroup); renderGraph('expand'); return; }
@@ -792,11 +833,12 @@
           // A frame dims with its records when none of them is in the focus.
           if (focus) cy.nodes('[kind = "cluster"]').forEach((c) => { if (c.children().not('.outfocus').empty()) c.addClass('outfocus'); });
         });
-        refreshLabels(); renderTray();
+        refreshLabels(); renderTray(); foldStrips();
         const shown = records().filter((n) => n.data('kind') !== 'group').length;
         const grouped = cy.nodes('[kind = "group"]').reduce((a, n) => a + (n.data('count') ?? 0), 0);
         const unlinked = state.hideUnlinked ? g.nodes.length - (shown + grouped) - g.nodes.filter((n) => state.hiddenTypes.has(n.entryType)).length : 0;
-        $('counts').textContent = `${g.nodes.length} records: ${shown + grouped} on the graph${grouped ? ` (${grouped} in groups)` : ''}${unlinked > 0 ? `, ${unlinked} unlinked above` : ''} · ${cy.edges().length} edges` + (q ? ` · ${cy.$('.match').length} match` : '');
+        $('counts').textContent = `${shown + grouped} of ${g.nodes.length} records · ${cy.edges().length} edges` + (q ? ` · ${cy.$('.match').length} match` : '');
+        $('counts').title = `${g.nodes.length} records: ${shown + grouped} on the graph${grouped ? ` (${grouped} in groups)` : ''}${unlinked > 0 ? `, ${unlinked} unlinked above` : ''} · ${cy.edges().length} edges`;
         $('empty').style.display = records().length ? 'none' : 'flex';
         const hiddenByUnlinked = g.nodes.length && state.hideUnlinked && !shown && !grouped && g.nodes.some((n) => !state.hiddenTypes.has(n.entryType));
         $('empty').textContent = !g.nodes.length ? 'No records in this DNA yet. Create a profile in a member tab and they appear here.'

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { InspectorCapture } from '../src/capture.mts';
 import { topology } from '../src/topology.mts';
-import { BORDER_CONTRAST, contrast, hexToRgb, labelSize, matchTopology, PAGE, spaceTone } from '../src/view.mts';
+import { BORDER_CONTRAST, contrast, hexToRgb, labelSize, matchTopology, wrapLabel, PAGE, spaceTone } from '../src/view.mts';
 
 const load = (...path: string[]) =>
   JSON.parse(readFileSync(join(import.meta.dir, ...path), 'utf8'), (_k, v) =>
@@ -126,13 +126,42 @@ describe('matchTopology: the Network find box', () => {
 
 describe('labelSize', () => {
   it('keeps labels at their normal size when zoomed in', () => {
-    expect(labelSize(1)).toBe(10.5);
+    expect(labelSize(1)).toBe(11.5);
     expect(labelSize(3)).toBe(10);
   });
 
-  it('grows them as the view zooms out so they stay about as large on screen, up to a cap', () => {
-    expect(labelSize(0.5) * 0.5).toBeGreaterThanOrEqual(10);
-    expect(labelSize(0.5)).toBeGreaterThan(labelSize(0.8));
-    expect(labelSize(0.1)).toBe(26);
+  it('grows them as the view zooms out so they stay at least 11 px on screen, up to a cap', () => {
+    for (const zoom of [0.7, 0.8, 0.9, 1, 1.25]) expect(labelSize(zoom) * zoom).toBeGreaterThanOrEqual(11);
+    expect(labelSize(0.7)).toBeGreaterThan(labelSize(0.9));
+    expect(labelSize(0.1)).toBe(18);
+  });
+});
+
+describe('wrapLabel', () => {
+  // One unit per character: the width of a string is its length.
+  const chars = (s: string) => s.length;
+
+  it('leaves a label that fits alone', () => {
+    expect(wrapLabel('Offer', 10, 2, chars)).toBe('Offer');
+  });
+
+  it('breaks at a space, never mid-word when a space is near', () => {
+    expect(wrapLabel('Offer: Rust tutoring', 12, 2, chars)).toBe('Offer: Rust\ntutoring');
+  });
+
+  it('ends the last line with an ellipsis when text is left, every line within the width', () => {
+    const out = wrapLabel('Offer: Rust tutoring in Montreal for beginners', 12, 2, chars);
+    expect(out.split('\n')).toHaveLength(2);
+    expect(out.endsWith('…')).toBe(true);
+    for (const line of out.split('\n')) expect(line.length).toBeLessThanOrEqual(12);
+  });
+
+  it('ends one word wider than a line with an ellipsis, never breaks it across lines', () => {
+    expect(wrapLabel('Supercalifragilistic', 8, 2, chars)).toBe('Superca…');
+    expect(wrapLabel('Supercalifragilistic', 8, 1, chars)).toBe('Superca…');
+  });
+
+  it('is empty for an empty label', () => {
+    expect(wrapLabel('  ', 10, 2, chars)).toBe('');
   });
 });
