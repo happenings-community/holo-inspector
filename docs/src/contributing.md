@@ -97,4 +97,5 @@ Commits use conventional commit messages (`feat:`, `fix:`, `docs:`, `build:`, `c
 
 There is no release process yet, and nothing has been published.
 The package version is `0.1.0-dev.0`.
-Before a first release, the licence question in [Licence](licence.md) is to be settled.
+Releases are being prepared, and v0.1 ships as a Nix package.
+Until a release exists, run the inspector from a checkout.

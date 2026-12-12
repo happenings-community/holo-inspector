@@ -3,6 +3,19 @@
   "version": "0.1.0-dev.0",
   "description": "A browser inspector for a running Holochain 0.7 conductor: cells, records, links, validation and peers.",
   "license": "CAL-1.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/happenings-community/holo-inspector.git"
+  },
+  "homepage": "https://happenings-community.github.io/holo-inspector/",
+  "bugs": "https://github.com/happenings-community/holo-inspector/issues",
+  "keywords": [
+    "holochain",
+    "conductor",
+    "inspector",
+    "devtools",
+    "dht"
+  ],
   "type": "module",
   "bin": {
     "holo-inspector": "dist/bin/holo-inspector.mjs"

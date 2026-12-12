@@ -44,7 +44,8 @@ Restart the inspector after changing a DNA.
 
 ### Not published yet
 
-The package is not on npm.
+No release exists yet, and the package is not on npm.
+Releases are being prepared, and v0.1 ships as a Nix package.
 Installing it from GitHub does not work today, because the compiled `dist/` is built on `prepack` and is not in the repository.
 Run it from a checkout.
 
@@ -58,6 +59,7 @@ Only what is listed under Limits above is known to be missing.
 - **Reading ports from a launcher.** Two ways were considered: a flag that reads the ports a sandbox recorded, and a flag that reads a connection file a launcher writes.
   Neither exists yet.
 - **Private entries,** once the question above is answered.
-- **A first npm release,** once the licence question is settled.
+- **A first release,** as a Nix package for v0.1.
+  Whether npm also ships is still open.
 - **An MCP server for agents.** A planned direction, not built: expose what the inspector reads, such as records, links, validation state and peers, as tools an agent can call, so an agent can check a running network the way a person checks the page.
   Nothing of it exists in this repository yet.
