@@ -1,0 +1,31 @@
+{
+  "name": "holo-inspector",
+  "version": "0.1.0-dev.0",
+  "description": "A browser inspector for a running Holochain 0.7 conductor: cells, records, links, validation and peers.",
+  "license": "CAL-1.0",
+  "type": "module",
+  "bin": {
+    "holo-inspector": "bin/holo-inspector.mts"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "exports": {
+    ".": "./src/adapter.mts",
+    "./hrea": "./src/fragments/hrea.mts"
+  },
+  "files": [
+    "src",
+    "bin",
+    "README.md",
+    "LICENSE.md"
+  ],
+  "scripts": {
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@holochain/client": "0.21.0",
+    "@msgpack/msgpack": "2.8.0",
+    "cytoscape": "3.30.2"
+  }
+}
