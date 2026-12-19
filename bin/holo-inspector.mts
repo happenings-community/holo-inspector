@@ -14,7 +14,7 @@ import { genericAdapter, type InspectorAdapter } from '../src/adapter.mts';
 import { urlsToOpen } from '../src/capture.mts';
 import { adapterFromModule, HELP, openCommand, parseCommand } from '../src/cli.mts';
 import { serveDemo } from '../src/demo.mts';
-import { serveInspector } from '../src/server.mts';
+import { serveInspector, whenListening } from '../src/server.mts';
 
 const freePort = () =>
   new Promise<number>((resolvePort, reject) => {
@@ -42,8 +42,8 @@ if (command.kind === 'help') {
 } else {
   try {
     const port = command.port ?? (await freePort());
-    if (command.demo) serveDemo(port);
-    else serveInspector(command.admin, port, await loadAdapter(command.adapter));
+    const server = command.demo ? serveDemo(port) : serveInspector(command.admin, port, await loadAdapter(command.adapter));
+    await whenListening(server, port);
     const url = `http://localhost:${port}/`;
     console.log(`[holo-inspector] ${url}  (${command.demo ? 'demo data, no conductor' : `conductors on admin ports ${command.admin.join(', ')}`})`);
     const opener = openCommand(process.platform);
