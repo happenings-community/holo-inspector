@@ -25,6 +25,28 @@ const CYTOSCAPE = nodeModule.createRequire(import.meta.url).resolve('cytoscape/d
 // The conductor checks the Origin header and Node's ws client sends none.
 const ORIGIN = 'http://localhost';
 
+/** What to tell the user when the server could not start listening on `port`. */
+export function listenErrorMessage(error: NodeJS.ErrnoException, port: number): string {
+  if (error.code === 'EADDRINUSE') return `port ${port} is already in use; pick another with --port <n>, or leave --port out to take a free one`;
+  if (error.code === 'EACCES') return `not allowed to listen on port ${port}; pick another with --port <n> (ports under 1024 usually need privileges)`;
+  return `could not listen on port ${port}: ${error.message}`;
+}
+
+/**
+ * Resolves once `server` is listening and rejects, with a message that names the port, when it cannot
+ * (a busy port is the common case). Callers wait on this before they print or open a URL.
+ */
+export function whenListening(server: Server, port: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    server.once('listening', () => {
+      server.off('error', onError);
+      resolve();
+    });
+    const onError = (e: NodeJS.ErrnoException) => reject(new Error(listenErrorMessage(e, port)));
+    server.once('error', onError);
+  });
+}
+
 /** A conductor the inspector reads: an open admin websocket, or a port to connect to on demand. */
 export type ConductorSource = AdminWebsocket | number;
 
