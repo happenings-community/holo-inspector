@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import type { Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { get as httpGet, type Server } from 'node:http';
+import { connect, type AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { zomeNamesFromSource } from '../src/adapter.mts';
 import { DEMO_TAKEN_AT, demoAdapter, demoCapture, demoGraph, parseWithBytes, serveDemo } from '../src/demo.mts';
+import { isAllowedHost, isAllowedOrigin } from '../src/server.mts';
 import { hreaZomeNames } from '../src/fragments/hrea.mts';
 import { readFileSync } from 'node:fs';
 
@@ -86,5 +87,78 @@ describe('serveDemo', () => {
     const html = await (await fetch(`${base}/`)).text();
     expect(html).toContain('id="demo"');
     expect((await fetch(`${base}/vendor/cytoscape.min.js`)).status).toBe(200);
+  });
+});
+
+describe('Host and Origin checks (DNS rebinding)', () => {
+  let server: Server;
+  let port = 0;
+  beforeAll(async () => {
+    server = serveDemo(0);
+    await new Promise((r) => server.once('listening', r));
+    port = (server.address() as AddressInfo).port;
+  });
+  afterAll(() => server.close());
+
+  // fetch cannot set Host or Origin (forbidden headers), so these go through node:http.
+  const get = (path: string, headers: Record<string, string>) =>
+    new Promise<{ status: number; body: string }>((resolve, reject) => {
+      httpGet({ host: '127.0.0.1', port, path, headers, setHost: false }, (res) => {
+        let body = '';
+        res.on('data', (c) => (body += c));
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+      }).on('error', reject);
+    });
+
+  it('answers each loopback spelling of its own host and port', async () => {
+    for (const host of [`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`, `LOCALHOST:${port}`]) {
+      expect((await get('/api/config', { host })).status).toBe(200);
+    }
+  });
+
+  it('answers the page itself, whose own fetches carry its origin', async () => {
+    expect((await get('/', { host: `localhost:${port}` })).status).toBe(200);
+    expect((await get('/api/graph?private=1', { host: `localhost:${port}`, origin: `http://localhost:${port}` })).status).toBe(200);
+  });
+
+  it('refuses a foreign Host with 403, private graph included', async () => {
+    for (const path of ['/', '/api/config', '/api/graph', '/api/graph?private=1']) {
+      const r = await get(path, { host: 'evil.example:80', origin: 'http://evil.example' });
+      expect(r.status).toBe(403);
+      expect(r.body).not.toContain('"nodes"');
+    }
+  });
+
+  it('refuses a rebound Host that keeps a loopback name but another port, or a suffix trick', async () => {
+    for (const host of ['localhost', 'localhost:1', `localhost:${port}.evil.example`, `127.0.0.1.evil.example:${port}`, `evil.example:${port}`]) {
+      expect((await get('/api/graph', { host })).status).toBe(403);
+    }
+  });
+
+  it('refuses a request with no Host header', async () => {
+    const r = await new Promise<number>((resolve, reject) => {
+      const sock = connect(port, '127.0.0.1', () => sock.write('GET /api/config HTTP/1.0\r\n\r\n'));
+      let raw = '';
+      sock.on('data', (c) => (raw += c));
+      sock.on('end', () => resolve(Number(raw.split(' ')[1])));
+      sock.on('error', reject);
+    });
+    expect(r).toBe(403);
+  });
+
+  it('refuses a cross-site Origin on API routes even with a good Host', async () => {
+    const host = `127.0.0.1:${port}`;
+    for (const origin of ['http://evil.example', 'null', `https://localhost:${port}`, `http://localhost:${port + 1}`]) {
+      expect((await get('/api/graph?private=1', { host, origin })).status).toBe(403);
+    }
+  });
+
+  it('exports the two checks as pure functions', () => {
+    expect(isAllowedHost('localhost:80', 80)).toBe(true);
+    expect(isAllowedHost('localhost:81', 80)).toBe(false);
+    expect(isAllowedHost(undefined, 80)).toBe(false);
+    expect(isAllowedOrigin(undefined, 80)).toBe(true);
+    expect(isAllowedOrigin('http://[::1]:80', 80)).toBe(true);
+    expect(isAllowedOrigin('http://evil.example', 80)).toBe(false);
   });
 });

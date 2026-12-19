@@ -9,6 +9,7 @@
 import { AdminWebsocket, encodeHashToBase64 } from '@holochain/client';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer as createHttpServer, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import * as nodeModule from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +25,29 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const CYTOSCAPE = nodeModule.createRequire(import.meta.url).resolve('cytoscape/dist/cytoscape.min');
 // The conductor checks the Origin header and Node's ws client sends none.
 const ORIGIN = 'http://localhost';
+
+/** The names the server answers to: the loopback address it binds, written the three usual ways. */
+const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '[::1]'];
+
+/**
+ * Whether a `Host` header names this server: a loopback host on the port it listens on, and nothing else.
+ * Refusing every other host is what stops DNS rebinding, where a page on another site resolves its own
+ * name to 127.0.0.1 and then reads this server as if it were same-origin.
+ */
+export function isAllowedHost(host: string | undefined, port: number): boolean {
+  if (host === undefined) return false;
+  const h = host.toLowerCase();
+  return LOOPBACK_HOSTS.some((name) => h === `${name}:${port}`);
+}
+
+/**
+ * Whether an `Origin` header is this server's own page. Absent is allowed (browsers send none on a
+ * same-origin GET, nor do curl or the MCP clients); present must be http:// plus an allowed host.
+ */
+export function isAllowedOrigin(origin: string | undefined, port: number): boolean {
+  if (origin === undefined) return true;
+  return LOOPBACK_HOSTS.some((name) => origin.toLowerCase() === `http://${name}:${port}`);
+}
 
 /** A conductor the inspector reads: an open admin websocket, or a port to connect to on demand. */
 export type ConductorSource = AdminWebsocket | number;
@@ -187,8 +211,12 @@ export function serveGraph(readGraph: (options: GraphOptions) => Promise<GraphSt
   const send = (res: ServerResponse, type: string, body: string | Buffer) =>
     res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(body);
   const server = createHttpServer((req, res) => {
+    const { port: listening } = server.address() as AddressInfo;
+    const refuse = (why: string) => res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end(`403 ${why}\n`);
+    if (!isAllowedHost(req.headers.host, listening)) return refuse('Host not allowed: this server answers on 127.0.0.1, localhost and [::1] only');
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     const path = url.pathname;
+    if (path.startsWith('/api/') && !isAllowedOrigin(req.headers.origin, listening)) return refuse('cross-site Origin not allowed');
     if (path === '/' || path === '/index.html') return send(res, 'text/html; charset=utf-8', page());
     if (path === '/vendor/cytoscape.min.js') return send(res, 'text/javascript', readFileSync(CYTOSCAPE));
     if (path === '/inspector-view.js') return send(res, 'text/javascript', viewModule());
