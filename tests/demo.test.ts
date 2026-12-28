@@ -153,6 +153,15 @@ describe('Host and Origin checks (DNS rebinding)', () => {
     }
   });
 
+  it('allows an implicit HTTP port only when listening on port 80', () => {
+    for (const name of ['localhost', '127.0.0.1', '[::1]']) {
+      expect(isAllowedHost(name, 80)).toBe(true);
+      expect(isAllowedOrigin(`http://${name}`, 80)).toBe(true);
+      expect(isAllowedHost(name, 8080)).toBe(false);
+      expect(isAllowedOrigin(`http://${name}`, 8080)).toBe(false);
+    }
+  });
+
   it('exports the two checks as pure functions', () => {
     expect(isAllowedHost('localhost:80', 80)).toBe(true);
     expect(isAllowedHost('localhost:81', 80)).toBe(false);

@@ -26,29 +26,6 @@ const CYTOSCAPE = nodeModule.createRequire(import.meta.url).resolve('cytoscape/d
 // The conductor checks the Origin header and Node's ws client sends none.
 const ORIGIN = 'http://localhost';
 
-/** The names the server answers to: the loopback address it binds, written the three usual ways. */
-const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '[::1]'];
-
-/**
- * Whether a `Host` header names this server: a loopback host on the port it listens on, and nothing else.
- * Refusing every other host is what stops DNS rebinding, where a page on another site resolves its own
- * name to 127.0.0.1 and then reads this server as if it were same-origin.
- */
-export function isAllowedHost(host: string | undefined, port: number): boolean {
-  if (host === undefined) return false;
-  const h = host.toLowerCase();
-  return LOOPBACK_HOSTS.some((name) => h === `${name}:${port}`);
-}
-
-/**
- * Whether an `Origin` header is this server's own page. Absent is allowed (browsers send none on a
- * same-origin GET, nor do curl or the MCP clients); present must be http:// plus an allowed host.
- */
-export function isAllowedOrigin(origin: string | undefined, port: number): boolean {
-  if (origin === undefined) return true;
-  return LOOPBACK_HOSTS.some((name) => origin.toLowerCase() === `http://${name}:${port}`);
-}
-
 /** A conductor the inspector reads: an open admin websocket, or a port to connect to on demand. */
 export type ConductorSource = AdminWebsocket | number;
 
@@ -231,4 +208,20 @@ export function serveGraph(readGraph: (options: GraphOptions) => Promise<GraphSt
   });
   server.listen(port, '127.0.0.1');
   return server;
+}
+
+const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '[::1]'];
+
+/** Match the listening port exactly. Browsers omit HTTP's default port. */
+export function isAllowedHost(host: string | undefined, port: number): boolean {
+  if (host === undefined) return false;
+  const h = host.toLowerCase();
+  return LOOPBACK_HOSTS.some((name) => h === `${name}:${port}` || (port === 80 && h === name));
+}
+
+/** A same-origin GET may omit Origin. When present it must name this HTTP server. */
+export function isAllowedOrigin(origin: string | undefined, port: number): boolean {
+  if (origin === undefined) return true;
+  const value = origin.toLowerCase();
+  return value.startsWith('http://') && isAllowedHost(value.slice('http://'.length), port);
 }

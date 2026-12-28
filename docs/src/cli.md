@@ -36,6 +36,9 @@ On success the command prints one line and keeps running until you stop it:
 
 With `--demo` the parenthesis reads `(demo data, no conductor)`.
 The server listens on `127.0.0.1` only, and the URL it prints uses `localhost`.
+The `Host` header must name `localhost`, `127.0.0.1` or `[::1]` on the listening port.
+On `/api/` routes, an `Origin` header, if present, must use HTTP and one of those names on the same port.
+Only port 80 can be omitted. Requests that fail these checks receive HTTP 403.
 
 ## Opening the browser
 
