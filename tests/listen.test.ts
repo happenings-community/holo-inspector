@@ -46,6 +46,29 @@ describe('whenListening', () => {
 });
 
 describe('the CLI on a busy port', () => {
+  it('never starts the browser when opening is enabled but binding fails', async () => {
+    // Intercept spawn synchronously in the child, before the CLI imports it.
+    // A detached opener could otherwise outlive the test or launch a real browser.
+    const stub = `
+      import processes from 'node:child_process';
+      import { syncBuiltinESMExports } from 'node:module';
+      processes.spawn = () => process.exit(99);
+      syncBuiltinESMExports();
+    `;
+    const child = spawn('node', [
+      '--experimental-strip-types', '--import', `data:text/javascript,${encodeURIComponent(stub)}`,
+      BIN, '--demo', '--port', String(busy)
+    ], { env: { ...process.env, WEB_OPEN: '1' } });
+    let err = '';
+    child.stderr.on('data', (chunk) => (err += chunk));
+    const code = await new Promise<number | null>((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', resolve);
+    });
+    expect(err).toContain(`port ${busy} is already in use`);
+    expect(code).toBe(1);
+  });
+
   it('prints a clear message, never the URL, and exits with code 1', async () => {
     const child = spawn('node', ['--experimental-strip-types', '--disable-warning=ExperimentalWarning', BIN, '--demo', '--port', String(busy), '--no-open']);
     let out = '';
