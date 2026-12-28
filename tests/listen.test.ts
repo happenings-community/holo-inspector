@@ -46,14 +46,14 @@ describe('whenListening', () => {
 });
 
 describe('the CLI on a busy port', () => {
-  it('prints a clear message, never the URL, and exits non-zero', async () => {
+  it('prints a clear message, never the URL, and exits with code 1', async () => {
     const child = spawn('node', ['--experimental-strip-types', '--disable-warning=ExperimentalWarning', BIN, '--demo', '--port', String(busy), '--no-open']);
     let out = '';
     let err = '';
     child.stdout.on('data', (c) => (out += c));
     child.stderr.on('data', (c) => (err += c));
     const code = await new Promise<number | null>((r) => child.on('close', r));
-    expect(code).not.toBe(0);
+    expect(code).toBe(1);
     expect(out).not.toContain('http://');
     expect(err).toContain(`port ${busy} is already in use`);
     expect(err).toContain('--port');
