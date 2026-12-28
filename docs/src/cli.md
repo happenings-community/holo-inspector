@@ -51,7 +51,11 @@ Setting the environment variable `WEB_OPEN=0` also turns opening off.
 | `--help` or `-h` | the usage, on standard output | 0 |
 | a bad argument | `holo-inspector: <reason>` and `Run holo-inspector --help for usage.` on standard error | 1 |
 | an adapter file that cannot be read or is not an adapter | `holo-inspector: <reason>` on standard error | 1 |
+| a busy port | `holo-inspector: port <n> is already in use; …` on standard error | 1 |
 | a running server | the URL line; the process stays up | none until you stop it |
+
+The CLI prints and opens the URL only after the server starts listening.
+If the port is busy, choose another with `--port <n>` or omit `--port` to use a free port.
 
 A conductor that is down does not stop the command.
 Conductors are connected on the page's first request that needs them, and again after a connection drops.
